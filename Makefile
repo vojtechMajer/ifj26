@@ -1,0 +1,29 @@
+BIN	     := ifj
+SRC_DIR  := ./src
+SRCS     := $(wildcard $(SRC_DIR)/*.c)
+HDRS     := $(wildcard $(SRC_DIR)/*.h)
+ALL_SRCS := $(SRCS) $(HDRS)
+OBJS     := $(SRCS:.c=.o) # creates .o object files from every .c file
+DEPS     := $(SRCS:.c=.d)
+
+CFLAGS   := -std=c11 -Wall -Werror -Wpedantic -MMD -MP
+
+.PHONY: all clean format
+
+all: $(BIN)
+
+$(BIN): $(OBJS)
+	gcc $^ $(CFLAGS) -o $(BIN)
+
+
+%.o: %.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+clean:
+	rm -f $(OBJS) $(BIN) $(DEPS)
+
+format:
+	clang-format -i $(ALL_SRCS)
+	clang-tidy --quiet $(SRCS) -- $(CFLAGS)
+
+-include $(DEPS)
