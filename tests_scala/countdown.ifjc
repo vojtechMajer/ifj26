@@ -1,0 +1,45 @@
+.IFJcode26
+
+#Recursive countdown IFJcode26 equivalent
+#Author: Tomáš Koláček
+
+JUMP main
+
+#countdown function
+label countdown
+CREATEFRAME
+PUSHFRAME
+
+#if n < 0
+DEFVAR LF@n
+DEFVAR LF@bool
+POPS LF@n
+LT LF@bool LF@n int@0
+JUMPIFEQ mustbepositive bool@true LF@bool
+
+WRITE LF@n
+WRITE string@\010
+
+#if n == 0
+EQ LF@bool LF@n int@0
+JUMPIFEQ returnlabel bool@true LF@bool
+
+#call countdown with n-1
+SUB LF@n LF@n int@1
+PUSHS LF@n
+CALL countdown
+
+label returnlabel
+POPFRAME
+RETURN
+
+label mustbepositive
+WRITE string@n\032must\032be\032positive\010
+POPFRAME
+RETURN
+
+#main function
+label main
+PUSHS int@5
+CALL countdown
+EXIT int@0
