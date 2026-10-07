@@ -1,6 +1,7 @@
 package ifj26
 
-def readLine(): String =
+// Keep CR here: numeric and Boolean READ reject it rather than trimming it.
+private def readInputLine(): String =
   val sb = new StringBuilder
   var c = System.in.read()
   while c != -1 && c != '\n' do
@@ -10,22 +11,23 @@ def readLine(): String =
     sb.append('\n')
   sb.toString
 
+def readLine(): String = readInputLine().replace("\r", "")
+
+private def readValueLine(): String = readInputLine().stripSuffix("\n")
+
 def readBooleanMaybe(): Boolean | Unit =
-  readLine().toLowerCase() match
+  readValueLine() match
     case "true" => true
     case "false" => false
     case _ => ()
 
 def readBoolean(): Boolean =
-  readLine().toLowerCase() match
+  readValueLine() match
     case "true" => true
     case _ => false
 
-// Numeric readers consume the LF terminator, but must not trim input whitespace.
-private def readNumberLine(): String = readLine().stripSuffix("\n")
-
 def readIntMaybe(): Int | Unit =
-  val line = readNumberLine()
+  val line = readValueLine()
   if line.matches("[+-]?[0-9]+") then line.toIntOption.getOrElse(())
   else ()
 
@@ -37,12 +39,19 @@ def readInt(): Int =
 private val decimalDoublePattern =
   "[+-]?(?:(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?)"
 
+private val hexDoublePattern =
+  "[+-]?0[xX](?:[0-9a-fA-F]+(?:\\.[0-9a-fA-F]*)?|\\.[0-9a-fA-F]+)(?:[pP][+-]?[0-9]+)?"
+
 def readDoubleMaybe(): Double | Unit =
-  Option(readNumberLine())
-    .filter(_.matches(decimalDoublePattern))
-    .flatMap(_.toDoubleOption)
-    .filter(_.isFinite)
-    .getOrElse(())
+  val line = readValueLine()
+  val parsed =
+    if line.matches(decimalDoublePattern) then line.toDoubleOption
+    else if line.matches(hexDoublePattern) then
+      // C strtod accepts a missing binary exponent; Java requires one.
+      val literal = if line.exists(c => c == 'p' || c == 'P') then line else line + "p0"
+      literal.toDoubleOption
+    else None
+  parsed.filter(_.isFinite).getOrElse(())
 
 def readDouble(): Double =
   readDoubleMaybe() match
@@ -67,13 +76,14 @@ private def fixedDouble(value: Double): String =
   // Construct from the actual binary value: decimal valueOf/Formatter can round
   // differently from C %.2f at halfway points. Keep the sign of rounded zero.
   val rounded = new java.math.BigDecimal(value).setScale(2, java.math.RoundingMode.HALF_EVEN)
-  val sign = if value < 0 && rounded.signum() == 0 then "-" else ""
+  val sign = if java.lang.Double.doubleToRawLongBits(value) < 0 && rounded.signum() == 0 then "-" else ""
   sign + rounded.toPlainString
 
 def toStr(value: Any): String = value match
-  case number: Double if number.isFinite && number % 1.0 != 0.0 => fixedDouble(number)
+  case number: Double if number.isFinite => fixedDouble(number)
   case number: Double => hexDouble(number)
   case values: List[?] => values.iterator.map(toStr).mkString("List(", ", ", ")")
+  case values: scala.List[?] => values.iterator.map(toStr).mkString("List(", ", ", ")")
   case _ => value.toString
 
 def print(value: Any): Unit =
@@ -98,3 +108,61 @@ def ord(value: String, index: Int): Int =
 def chr(code: Int): String =
   if code < 0 || code > 127 then scala.sys.exit(58)
   code.toChar.toString
+
+// Scala's immutable List has the right operations, but its Double formatting
+// and exception exit codes differ. Keep its storage behind the IFJ26 interface.
+final class List[+A] private[ifj26] (private val values: scala.List[A]):
+  def iterator: Iterator[A] = values.iterator
+
+  def apply(index: Int): A =
+    if index < 0 || index >= values.length then scala.sys.exit(40)
+    values(index)
+
+  def head: A =
+    if values.isEmpty then scala.sys.exit(40)
+    values.head
+
+  def tail: List[A] =
+    if values.isEmpty then scala.sys.exit(40)
+    new List(values.tail)
+
+  def drop(count: Int): List[A] = new List(values.drop(count))
+  def take(count: Int): List[A] = new List(values.take(count))
+  def slice(from: Int, until: Int): List[A] = new List(values.slice(from, until))
+  def ++[B >: A](other: List[B]): List[B] = new List(values ++ other.values)
+  def filter(predicate: A => Boolean): List[A] = new List(values.filter(predicate))
+  def takeWhile(predicate: A => Boolean): List[A] = new List(values.takeWhile(predicate))
+  def dropWhile(predicate: A => Boolean): List[A] = new List(values.dropWhile(predicate))
+  def foreach[U](function: A => U): Unit = values.foreach(function)
+  def withFilter(predicate: A => Boolean): Guarded[A] = new Guarded(() => iterator.filter(predicate))
+
+  override def toString: String = toStr(this)
+  override def equals(other: Any): Boolean = other match
+    case list: List[?] => values == list.values
+    case _ => false
+  override def hashCode(): Int = values.hashCode()
+
+object List:
+  def apply[A](values: A*): List[A] = new List(values.toList)
+  def range(start: Int, end: Int): List[Int] = range(start, end, 1)
+  def range(start: Int, end: Int, step: Int): List[Int] =
+    if step == 0 then scala.sys.exit(40)
+    new List(scala.List.range(start, end, step))
+
+// Guards stay lazy and run in order for each element, just as in Scala's for.
+final class Guarded[+A] private[ifj26] (private val source: () => Iterator[A]):
+  def foreach[U](function: A => U): Unit = source().foreach(function)
+  def withFilter(predicate: A => Boolean): Guarded[A] = new Guarded(() => source().filter(predicate))
+
+final class IntRange private[ifj26] (private val values: scala.collection.immutable.Range):
+  infix def by(step: Int): IntRange =
+    if step == 0 then scala.sys.exit(40)
+    new IntRange(values.by(step))
+  def foreach[U](function: Int => U): Unit = values.foreach(function)
+  def withFilter(predicate: Int => Boolean): Guarded[Int] = new Guarded(() => values.iterator.filter(predicate))
+  def toList: List[Int] = new List(values.toList)
+
+// Imported extensions take precedence over the standard RichInt conversion.
+extension (start: Int)
+  infix def to(end: Int): IntRange = new IntRange(scala.collection.immutable.Range.inclusive(start, end))
+  infix def until(end: Int): IntRange = new IntRange(scala.collection.immutable.Range(start, end))
