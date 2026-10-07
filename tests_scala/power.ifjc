@@ -1,0 +1,63 @@
+.IFJcode26
+
+# power calculation IFJcode26 equivalent
+# Author: Idris Hradecký
+
+JUMP main
+
+#power function
+LABEL power
+CREATEFRAME
+PUSHFRAME
+
+#declaration
+DEFVAR LF@base
+DEFVAR LF@exp
+DEFVAR LF@result
+DEFVAR LF@i
+DEFVAR LF@cond
+
+# function arguments from stack
+POPS LF@base
+POPS LF@exp
+
+#initialization
+MOVE LF@result int@1
+MOVE LF@i LF@exp
+
+#loop
+LABEL WHILE
+GT LF@cond LF@i int@0
+JUMPIFNEQ WHILEEND LF@cond bool@true
+MUL LF@result LF@result LF@base
+SUB LF@i LF@i int@1
+JUMP WHILE
+
+LABEL WHILEEND
+
+#return value
+PUSHS LF@result
+
+POPFRAME
+RETURN
+
+
+# main function
+LABEL main
+CREATEFRAME
+PUSHFRAME
+
+DEFVAR LF@res
+
+#call power(2, 5)
+PUSHS int@5    # exp
+PUSHS int@2    # base
+CALL power
+POPS LF@res
+
+# Print result and newline
+WRITE LF@res
+WRITE string@\010
+
+POPFRAME
+EXIT int@0
