@@ -1,1 +1,55 @@
-# TODO ifjc implementation
+# sample ifjc code divide
+#Author: Vojtěch Majer
+
+.IFJcode26
+
+JUMP main
+
+LABEL divide
+CREATEFRAME
+PUSHFRAME
+# Declaration
+DEFVAR LF@dividend
+DEFVAR LF@divisor
+DEFVAR LF@a
+DEFVAR LF@steps
+DEFVAR LF@check #while condition check
+
+# function arguments
+POPS LF@dividend 
+POPS LF@divisor
+
+# Initialization
+MOVE LF@a LF@dividend
+MOVE LF@steps int@0
+
+# Loop
+LABEL WHILE
+GT LF@check LF@a int@0
+JUMPIFNEQ WHILEEND LF@check bool@true 
+SUB LF@a LF@a LF@divisor
+ADD LF@steps LF@steps int@1
+JUMP WHILE
+
+LABEL WHILEEND
+
+JUMPIFEQ SKIP LF@a int@0 
+SUB LF@steps LF@steps int@1
+LABEL SKIP
+PUSHS LF@steps
+POPFRAME
+RETURN
+
+LABEL main
+DEFVAR GF@res
+DEFVAR GF@a
+DEFVAR GF@b
+
+READ GF@a int
+READ GF@b int 
+PUSHS GF@b
+PUSHS GF@a
+CALL divide
+POPS GF@res
+WRITE string@res:\032
+WRITE GF@res

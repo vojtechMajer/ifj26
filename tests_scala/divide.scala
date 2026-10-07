@@ -13,17 +13,17 @@ import ifj26.*
 /**
   * Whole number division
   *
-  * @param divided
-  * @param divider
+  * @param dividend
+  * @param divisor
   * @return
   */
-def divide(dividend: Int, Divisor: Int): Int = 
+def divide(dividend: Int, divisor: Int): Int = 
     var a: Int = dividend
     var steps: Int = 0
     
     // Super fancy stuff
     while a > 0 do
-        a = a-divider
+        a = a-divisor
         steps = steps + 1
     if a != 0 then
         steps = steps-1
