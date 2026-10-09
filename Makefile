@@ -1,3 +1,4 @@
+CC	     := gcc
 BIN	     := ifj
 SRC_DIR  := ./src
 SRCS     := $(wildcard $(SRC_DIR)/*.c)
@@ -13,8 +14,7 @@ CFLAGS   := -std=c11 -Wall -Werror -Wpedantic -MMD -MP
 all: $(BIN)
 
 $(BIN): $(OBJS)
-	gcc $^ $(CFLAGS) -o $(BIN)
-
+	$(CC) $^ $(CFLAGS) -o $(BIN)
 
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@
