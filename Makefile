@@ -19,6 +19,11 @@ $(BIN): $(OBJS)
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
+test:
+	$(CC) -g -Wall -Werror -pedantic tests/fsm_lexical_units.c src/fsm.o  -o ./tests/fsm_test
+	./tests/fsm_test -v | ./tests/greenest
+	rm ./tests/fsm_test
+
 clean:
 	rm -f $(OBJS) $(BIN) $(DEPS)
 
