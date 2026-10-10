@@ -59,6 +59,57 @@ TEST test_doubles(void) {
     ASSERT_EQ(STATE_DOUBLE_SUFFIX_F, evaluate_string("1e-5d"));
     ASSERT_EQ(STATE_DOUBLE_SUFFIX_F, evaluate_string("1e-5D"));
     
+    State s_exp = evaluate_string("1e-5Dd");
+    ASSERT(!is_state_final(s_exp));
+
+    PASS();
+}
+
+/*Not AI */
+TEST test_unit(void) {
+    ASSERT_EQ(STATE_UNIT_F, evaluate_string("()"));
+    
+    State s_exp = evaluate_string("(_)");
+    ASSERT(!is_state_final(s_exp));
+    s_exp = evaluate_string("( )");
+    ASSERT(!is_state_final(s_exp));
+    
+    PASS();
+}
+/*Not AI*/
+TEST test_operators(void) {
+    /*Arithmetic*/
+    ASSERT_EQ(STATE_PLUS_F, evaluate_string("+"));
+    ASSERT_EQ(STATE_MINUS_F, evaluate_string("-"));
+    ASSERT_EQ(STATE_MULTIPLICATION_F, evaluate_string("*"));
+    ASSERT_EQ(STATE_DIVISION_F, evaluate_string("/"));
+
+    /*Relational operators*/
+    ASSERT_EQ(STATE_ASSIGMENT_F, evaluate_string("="));
+    ASSERT_EQ(STATE_EQUALS_F, evaluate_string("=="));
+    ASSERT_EQ(STATE_LESS_THAN_F, evaluate_string("<"));
+    ASSERT_EQ(STATE_MORE_THAN_F, evaluate_string(">"));
+    ASSERT_EQ(STATE_LESS_THAN_EQUALS_F, evaluate_string("<="));
+    ASSERT_EQ(STATE_MORE_THAN_EQUALS_F, evaluate_string(">="));
+    ASSERT_EQ(STATE_NOT_EQUALS_F, evaluate_string("!="));
+    PASS();
+}
+
+/*Not AI*/
+TEST test_comments(void) {
+    ASSERT_EQ(STATE_ROW_COMMENT_F, evaluate_string("// asdasd\r"));
+    ASSERT_EQ(STATE_ROW_COMMENT_F, evaluate_string("// 0123_\n"));
+
+    State s_exp = evaluate_string("/ /    \n");
+    ASSERT(!is_state_final(s_exp));
+
+    ASSERT_EQ(STATE_BLOCK_COMMENT_F, evaluate_string("/* asd */"));
+    ASSERT_EQ(STATE_BLOCK_COMMENT_F, evaluate_string("/* ******/"));
+    ASSERT_EQ(STATE_BLOCK_COMMENT_F, evaluate_string("/*\n asd\t*/"));
+
+    s_exp = evaluate_string("/** /");
+    s_exp = evaluate_string("/ *asd* /");
+    ASSERT(!is_state_final(s_exp));
     PASS();
 }
 
@@ -109,6 +160,9 @@ SUITE(fsm_test_suite) {
     RUN_TEST(test_integers);
     RUN_TEST(test_doubles);
     RUN_TEST(test_fsm_edge_cases);
+    RUN_TEST(test_operators);
+    RUN_TEST(test_unit);
+    RUN_TEST(test_comments);
 }
 
 GREATEST_MAIN_DEFS();
