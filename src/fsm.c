@@ -8,7 +8,7 @@ int is_state_final(State state) { return (state > MARK_STATES_FINAL); }
  * Check list
  * ----------------Implemented----Tested 
  * Identifier...........|x|.........| |
- * Integer..............|X|.........| |          
+ * Integer..............|X|.........| |
  * Double...............|x|.........| |
  * Unit.................| |.........| |
  * Line comments........| |.........| |
@@ -60,7 +60,12 @@ State fsm_step(State curr_state, char symbol) {
     if (isdigit(symbol))        return STATE_DOUBLE_F;
     if (symbol == '_')          return STATE_DOUBLE_UNFINISHED_UNDERSCORE;
     if (tolower(symbol) == 'e') return STATE_DOUBLE_UNFINISHED_EXPONTENT;
+    if (tolower(symbol) == 'd') return STATE_DOUBLE_SUFFIX_F;
   return STATE_ERROR;
+
+  case STATE_DOUBLE_SUFFIX_F:
+  return STATE_ERROR;
+
 
   case STATE_DOUBLE_UNFINISHED_UNDERSCORE:
     if (isdigit(symbol))  return STATE_DOUBLE_F;

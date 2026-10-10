@@ -15,6 +15,7 @@ typedef enum {
   STATE_INTEGER_F,
   STATE_IDENTIFIER_F,
   STATE_DOUBLE_F,
+  STATE_DOUBLE_SUFFIX_F
 } State;
 
 
