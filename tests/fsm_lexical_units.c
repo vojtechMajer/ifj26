@@ -113,6 +113,26 @@ TEST test_comments(void) {
     PASS();
 }
 
+/*Not AI*/
+TEST test_string_literals(void) {
+    ASSERT_EQ(STATE_LINE_STRING_F, evaluate_string("\"Hi\""));
+    ASSERT_EQ(STATE_LINE_STRING_F, evaluate_string("\" \\t \""));
+    ASSERT_EQ(STATE_LINE_STRING_F, evaluate_string("\"Hi\""));
+
+    State s_exp = evaluate_string("/ /    \n");
+    ASSERT(!is_state_final(s_exp));
+
+
+    ASSERT_EQ(STATE_MULTI_LINE_STRING_F, evaluate_string("\"\"\"Hi\"\"\""));
+    ASSERT_EQ(STATE_MULTI_LINE_STRING_F, evaluate_string("\"\"\"Hi \n \n \t !! \"\"\""));
+
+    s_exp = evaluate_string("\"\"\"Hi\"\"");
+    ASSERT(!is_state_final(s_exp));
+    s_exp = evaluate_string("\"\"Hi\"\"\"");
+    ASSERT(!is_state_final(s_exp));
+    PASS();
+}
+
 TEST test_fsm_edge_cases(void) {
     /* --- 1. Identifier & Number Mixing Edge Cases --- */
     /* Identifiers cannot start with a number (leads to integer then error on 'a') */
@@ -163,6 +183,7 @@ SUITE(fsm_test_suite) {
     RUN_TEST(test_operators);
     RUN_TEST(test_unit);
     RUN_TEST(test_comments);
+    RUN_TEST(test_string_literals);
 }
 
 GREATEST_MAIN_DEFS();
@@ -170,7 +191,7 @@ GREATEST_MAIN_DEFS();
 int main(int argc, char **argv) {
     GREATEST_MAIN_BEGIN();      
     RUN_SUITE(fsm_test_suite);
-    GREATEST_MAIN_END();        
+    GREATEST_MAIN_END();
 }
 
 /**
