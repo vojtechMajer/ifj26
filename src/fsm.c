@@ -11,8 +11,8 @@ int is_state_final(State state) { return (state > MARK_STATES_FINAL); }
  * Integer..............|X|.........|x|
  * Double...............|x|.........|x|
  * Unit.................|x|.........|x|
- * Line comments........| |.........| |
- * block comments.......| |.........| |
+ * Line comments........|x|.........|x|
+ * block comments.......|x|.........|x|
  * Assigment............|x|.........|x|
  * Operators............|x|.........|x|
  * block string litera..| |.........| |
@@ -36,7 +36,38 @@ State fsm_step(State curr_state, char symbol) {
     if(symbol == '*')     return STATE_MULTIPLICATION_F;
     if(symbol == '-')     return STATE_MINUS_F;
     if(symbol == '/')     return STATE_DIVISION_F;
+    
+    if(symbol == '"')     return STATE_LINE_STRING_0;
+
   return STATE_ERROR;
+
+  case STATE_LINE_STRING_0:
+    if (isalpha(symbol) || isspace(symbol) ) return STATE_LINE_STRING_0;
+    if ( symbol == '\\' )  return STATE_LINE_STRING_1;
+    if (symbol == '"')    return STATE_LINE_STRING_F;
+  return STATE_ERROR;
+
+  case STATE_LINE_STRING_1:
+    if ( symbol == '\\' || symbol == 'n'|| symbol == 't' || symbol == 'r') return STATE_LINE_STRING_0;
+  return STATE_ERROR;
+
+  case STATE_LINE_STRING_F:
+    if ( symbol == '"') return STATE_MULTI_LINE_STRING_0;
+  return STATE_ERROR;
+
+  case STATE_MULTI_LINE_STRING_0:
+    if ( symbol == '"') return STATE_MULTI_LINE_STRING_1;
+    if ( symbol != '"') return STATE_MULTI_LINE_STRING_0;
+  return STATE_ERROR;
+
+  case STATE_MULTI_LINE_STRING_1:
+    if ( symbol == '"') return STATE_MULTI_LINE_STRING_2;
+  return STATE_ERROR;
+  
+  case STATE_MULTI_LINE_STRING_2:
+    if ( symbol == '"') return STATE_MULTI_LINE_STRING_F;
+  return STATE_ERROR;
+
 
   case STATE_DIVISION_F:
     if (symbol == '/')    return STATE_ROW_COMMENT_0;
