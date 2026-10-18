@@ -67,3 +67,41 @@ unsigned int insert_sym(sym_table_t *tab, const char *identifier) {
 
   return index;
 }
+
+unsigned int lookup_sym(sym_table_t *tab,const char *identifier)
+{
+    if (tab == NULL || tab->table_size == 0 || tab->first_elem == NULL ||
+      identifier == NULL)
+    return 0;
+
+  unsigned int index = hash_fun(tab, identifier);
+  unsigned int start = index;
+  char check = 0;
+  do {
+    if (tab->first_elem[index] == NULL)
+      break;
+
+    check = 1;
+    if (tab->first_elem[index] != NULL)
+    {
+        if(0==strcmp(tab->first_elem[index]->identifier,identifier))
+        {
+            return index;
+        }
+              index = (index + 2) % tab->table_size;
+    }
+
+  } while (index != start);
+
+    return tab->table_size + 1;
+}
+
+char is_key_valid(sym_table_t *tab, unsigned int key)
+{
+    if (tab == NULL || tab->table_size == 0||tab->table_size <= key)
+    return 0;
+    if (tab->first_elem[key]!=NULL)
+    return(1);
+    
+    return 0;
+}
