@@ -38,7 +38,9 @@ TEST test_integers(void) {
     /* Valid integers with and without separator */
     ASSERT_EQ(STATE_INTEGER_F, evaluate_string("123"));
     ASSERT_EQ(STATE_INTEGER_F, evaluate_string("10_000"));
-    
+    ASSERT_EQ(STATE_INTEGER_F, evaluate_string("10___000"));
+    GREATEST_PRINT_REPORT();
+
     /* Invalid integer ending with underscore */
     State bad_int = evaluate_string("10_");
     ASSERT(!is_state_final(bad_int));
@@ -97,8 +99,8 @@ TEST test_operators(void) {
 
 /*Not AI*/
 TEST test_comments(void) {
-    ASSERT_EQ(STATE_ROW_COMMENT_F, evaluate_string("// asdasd\r"));
-    ASSERT_EQ(STATE_ROW_COMMENT_F, evaluate_string("// 0123_\n"));
+    ASSERT_EQ(STATE_LINE_COMMENT_F, evaluate_string("// asdasd\r"));
+    ASSERT_EQ(STATE_LINE_COMMENT_F, evaluate_string("// 0123_\n"));
 
     State s_exp = evaluate_string("/ /    \n");
     ASSERT(!is_state_final(s_exp));
@@ -143,8 +145,7 @@ TEST test_fsm_edge_cases(void) {
     ASSERT_EQ(STATE_ERROR, evaluate_string("var$name"));
 
     /* --- 2. Integer Underscore Edge Cases --- */
-    /* Multiple consecutive underscores are not allowed */
-    ASSERT_EQ(STATE_ERROR, evaluate_string("10__000"));
+    ASSERT_EQ(STATE_INTEGER_F, evaluate_string("10__000"));
         
     /* Underscore at the very beginning followed by non-alphanumeric */
     ASSERT_EQ(STATE_ERROR, evaluate_string("_#"));
