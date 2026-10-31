@@ -8,6 +8,7 @@
 #include "../src/fsm.h"
 
 /* --- Greatest.h Test Cases --- */
+#define DATA_BUFF_BASE_CAP 8
 
 TEST test_get_token_integers(void) {
 
@@ -15,15 +16,17 @@ TEST test_get_token_integers(void) {
     fprintf(f, "10 10__000 0"); 
     rewind(f);
     
-    Token_t res = get_token(f);
+    Data_buff_t data_buff = data_buff_init(DATA_BUFF_BASE_CAP);
+
+    Token_t res = get_token(f, &data_buff);
     ASSERT_EQ(10, res.data.integer);
     ASSERT_EQ(INTEGER, res.type);
     
-    res = get_token(f);
+    res = get_token(f, &data_buff);
     ASSERT_EQ(10000, res.data.integer);
     ASSERT_EQ(INTEGER, res.type);
 
-    res = get_token(f);
+    res = get_token(f, &data_buff);
     ASSERT_EQ(0, res.data.integer);
     ASSERT_EQ(INTEGER, res.type);
     
@@ -37,16 +40,17 @@ TEST test_get_token_doubles(void) {
     FILE* f = fopen("./test_1", "w+");
     fprintf(f, "67.42 0.0__0 10e-3__0"); 
     rewind(f);
-    
-    Token_t res = get_token(f);
+    Data_buff_t data_buff = data_buff_init(DATA_BUFF_BASE_CAP);
+
+    Token_t res = get_token(f, &data_buff);
     ASSERT_EQ(67.42, res.data.real);
     ASSERT_EQ(DOUBLE, res.type);
     
-    res = get_token(f);
+    res = get_token(f, &data_buff);
     ASSERT_EQ(0.0, res.data.real);
     ASSERT_EQ(DOUBLE, res.type);
 
-    res = get_token(f);
+    res = get_token(f, &data_buff);
     ASSERT_EQ(10e-30, res.data.real);
     ASSERT_EQ(DOUBLE, res.type);
     
@@ -59,13 +63,14 @@ TEST test_get_token_string(void) {
     FILE* f = fopen("./test_1", "w+");
     fprintf(f, "\"nemam rad ifj\" \"\"\"multi\nline\tstring\"\"\" "); 
     rewind(f);
-    
-    Token_t res = get_token(f);
+    Data_buff_t data_buff = data_buff_init(DATA_BUFF_BASE_CAP);
+
+    Token_t res = get_token(f, &data_buff);
     ASSERT_EQ( strcmp("nemam rad ifj", res.data.string.data), 0);
     ASSERT_EQ(13, res.data.string.len);
     ASSERT_EQ(STRING, res.type);
 
-    res = get_token(f);
+    res = get_token(f, &data_buff);
     ASSERT_EQ( strcmp("multi\nline\tstring", res.data.string.data), 0);
     ASSERT_EQ(17, res.data.string.len);
     ASSERT_EQ(STRING, res.type);
@@ -77,14 +82,18 @@ TEST test_get_token_string(void) {
 TEST test_get_token_comment(void) {
 
     FILE* f = fopen("./test_1", "w+");
-    fprintf(f, "//asd asasd \n /***Comment****/ ");
+    fprintf(f, "//asd asasd \n /***Comment****/ /***Comment\n****/ ");
     rewind(f);
-    
-    Token_t res = get_token(f);
-    ASSERT_EQ(COMMENT, res.type);
+    Data_buff_t data_buff = data_buff_init(DATA_BUFF_BASE_CAP);
 
-    res = get_token(f);
-    ASSERT_EQ(COMMENT, res.type);
+    Token_t res = get_token(f, &data_buff);
+    ASSERT_EQ(NEW_LINE_TOKEN, res.type);
+
+    res = get_token(f, &data_buff);
+    ASSERT_EQ(SPACE_TOKEN, res.type);
+
+    res = get_token(f, &data_buff);
+    ASSERT_EQ(NEW_LINE_TOKEN, res.type);
     
     fclose(f);
     PASS();

@@ -31,7 +31,7 @@ clean:
 	rm -f $(OBJS) $(BIN) $(DEPS)
 
 format:
-	clang-format -i $(ALL_SRCS)
-	clang-tidy --quiet $(SRCS) -- $(CFLAGS)
+	clang-format -i $(filter-out fsm.c,$(SRCS))
+	clang-tidy --quiet $(filter-out fsm.c,$(SRCS)) -- $(CFLAGS)
 
 -include $(DEPS)

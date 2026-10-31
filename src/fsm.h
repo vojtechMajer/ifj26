@@ -1,5 +1,5 @@
-#ifndef __FSM_H__
-#define __FSM_H__
+#ifndef FSM_H
+#define FSM_H
 
 typedef enum {
   STATE_START,
@@ -12,20 +12,20 @@ typedef enum {
   STATE_DOUBLE_MISSING_DECIMAL_PART,
   STATE_UNIT_UNFINISHED,
   STATE_NOT_EQUAL_UNFINISHED,
-  STATE_ROW_COMMENT_0,
-  STATE_BLOCK_COMMENT_0,
-  STATE_BLOCK_COMMENT_1,
   STATE_LINE_STRING_0,
   STATE_LINE_STRING_1,
   STATE_MULTI_LINE_STRING_0,
   STATE_MULTI_LINE_STRING_1,
   STATE_MULTI_LINE_STRING_2,
+  STATE_ROW_COMMENT_0,
+  STATE_BLOCK_COMMENT_0,
+  STATE_BLOCK_COMMENT_1,
 
   MARK_STATES_FINAL,
+  STATE_BLOCK_COMMENT_F,
+  STATE_LINE_COMMENT_F,
   STATE_MULTI_LINE_STRING_F,
   STATE_LINE_STRING_F,
-  STATE_BLOCK_COMMENT_F,
-  STATE_ROW_COMMENT_F,
   STATE_INTEGER_F,
   STATE_IDENTIFIER_F,
   STATE_DOUBLE_F,
@@ -42,7 +42,7 @@ typedef enum {
   STATE_MINUS_F,
   STATE_MULTIPLICATION_F,
   STATE_DIVISION_F
-} State;
+} State_t;
 
 
 /**
@@ -53,7 +53,7 @@ typedef enum {
  * @param symbol next symbol to process
  * @return State next step of automat
  */
-State fsm_step(State curr_state, char symbol);
+State_t fsm_step(State_t curr_state, char symbol);
 
 /**
  * @brief Determins whether state is final or not
@@ -61,8 +61,8 @@ State fsm_step(State curr_state, char symbol);
  * so if state is final then it must be true that state > MARK_STATES_FINAL
  * 
  * @param state state to check
- * @return int 
+ * @return int true/false
  */
-int is_state_final(State state);
+int is_state_final(State_t state);
 
-#endif // __FSM_H__
+#endif // FSM_H__

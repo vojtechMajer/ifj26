@@ -9,8 +9,8 @@
  */
 
 
-static State evaluate_string(const char *str) {
-    State curr = STATE_START;
+static State_t evaluate_string(const char *str) {
+    State_t curr = STATE_START;
     for (int i = 0; str[i] != '\0'; i++) {
         curr = fsm_step(curr, str[i]);
         if (curr == STATE_ERROR) break;
@@ -28,7 +28,7 @@ TEST test_identifiers(void) {
     ASSERT_EQ(STATE_IDENTIFIER_F, evaluate_string("__")); /* __ is allowed */
     
     /* Single underscore is not a final state */
-    State single_us = evaluate_string("_");
+    State_t single_us = evaluate_string("_");
     ASSERT(!is_state_final(single_us));
     
     PASS();
@@ -42,7 +42,7 @@ TEST test_integers(void) {
     GREATEST_PRINT_REPORT();
 
     /* Invalid integer ending with underscore */
-    State bad_int = evaluate_string("10_");
+    State_t bad_int = evaluate_string("10_");
     ASSERT(!is_state_final(bad_int));
     
     PASS();
@@ -61,7 +61,7 @@ TEST test_doubles(void) {
     ASSERT_EQ(STATE_DOUBLE_SUFFIX_F, evaluate_string("1e-5d"));
     ASSERT_EQ(STATE_DOUBLE_SUFFIX_F, evaluate_string("1e-5D"));
     
-    State s_exp = evaluate_string("1e-5Dd");
+    State_t s_exp = evaluate_string("1e-5Dd");
     ASSERT(!is_state_final(s_exp));
 
     PASS();
@@ -71,7 +71,7 @@ TEST test_doubles(void) {
 TEST test_unit(void) {
     ASSERT_EQ(STATE_UNIT_F, evaluate_string("()"));
     
-    State s_exp = evaluate_string("(_)");
+    State_t s_exp = evaluate_string("(_)");
     ASSERT(!is_state_final(s_exp));
     s_exp = evaluate_string("( )");
     ASSERT(!is_state_final(s_exp));
@@ -102,7 +102,7 @@ TEST test_comments(void) {
     ASSERT_EQ(STATE_LINE_COMMENT_F, evaluate_string("// asdasd\r"));
     ASSERT_EQ(STATE_LINE_COMMENT_F, evaluate_string("// 0123_\n"));
 
-    State s_exp = evaluate_string("/ /    \n");
+    State_t s_exp = evaluate_string("/ /    \n");
     ASSERT(!is_state_final(s_exp));
 
     ASSERT_EQ(STATE_BLOCK_COMMENT_F, evaluate_string("/* asd */"));
@@ -121,7 +121,7 @@ TEST test_string_literals(void) {
     ASSERT_EQ(STATE_LINE_STRING_F, evaluate_string("\" \\t \""));
     ASSERT_EQ(STATE_LINE_STRING_F, evaluate_string("\"Hi\""));
 
-    State s_exp = evaluate_string("/ /    \n");
+    State_t s_exp = evaluate_string("/ /    \n");
     ASSERT(!is_state_final(s_exp));
 
 
@@ -152,12 +152,12 @@ TEST test_fsm_edge_cases(void) {
 
     /* --- 3. Double and Exponent Edge Cases --- */
     /* Incomplete exponent (missing digits after 'e') -> should land in non-final unfinished state */
-    State s_exp = evaluate_string("1e");
+    State_t s_exp = evaluate_string("1e");
     ASSERT(!is_state_final(s_exp));
     ASSERT_EQ(STATE_DOUBLE_UNFINISHED_EXPONTENT, s_exp);
 
     /* Incomplete exponent with sign but no digits */
-    State s_sign = evaluate_string("1e+");
+    State_t s_sign = evaluate_string("1e+");
     ASSERT(!is_state_final(s_sign));
     ASSERT_EQ(STATE_DOUBLE_UNFINISHED_EXPONTENT_SIGN, s_sign);
 
@@ -165,7 +165,7 @@ TEST test_fsm_edge_cases(void) {
     ASSERT_EQ(STATE_ERROR, evaluate_string("1.2.3"));
 
     /* Doubles cannot end with an underscore */
-    State bad_int = evaluate_string("123.4_");
+    State_t bad_int = evaluate_string("123.4_");
     ASSERT(!is_state_final(bad_int));
 
     /* Multiple starting dots */

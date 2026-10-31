@@ -1,12 +1,17 @@
 #ifndef __SCANNER_H__
 #define __SCANNER_H__
 
-#include "fsm.h"
 #include <stdio.h>
+#include "fsm.h"
+#include <stdbool.h>
+
+#define INFLATE_MULTIPLIER 2
 
 typedef enum Token_Type_t {
   MEMORY_ERROR,
   INVALID_TOKEN,
+  NEW_LINE_TOKEN,
+  SPACE_TOKEN,
   STRING,
   DOUBLE,
   COMMENT,
@@ -26,15 +31,15 @@ typedef enum Token_Type_t {
   DIVISION          = STATE_DIVISION_F
 } Token_Type_t;
 
-typedef struct String {
+typedef struct String_t {
   char *data;
   int len;
-} String;
+} String_t;
 
 typedef union Token_Data_t {
   int integer;
   double real;
-  String string;
+  String_t string;
 } Token_Data_t;
 
 typedef struct Token_t {
@@ -42,32 +47,63 @@ typedef struct Token_t {
   Token_Data_t data;
 } Token_t;
 
+typedef struct data_buff
+{
+  char* data;
+  int capacity;
+  int size;
+}Data_buff_t;
 
 /**
- * @brief Reads token from specified stream
- * skips all white spaces in between tokens
+ * @brief Initializes dynamic array which grows in powers of INFLATE_MULTIPLIER and starts from capacity
  * 
- * every read character(-{_,"}) is stored to **data buff**, which is inflatable array
- * for each read char there is step in the lexical automat determining next step
- * input tokens resulting in final states are then proccesssed along with data buff to create final token
- * e.g. "My string" -> results to (STATE_STRING_F, My string); 
- * 
- * @param in specified input stream
- * @return valid token or token with type=INVALID_TOKEN,MEMORY_ERROR
+ * @param capacity 
+ * @return Data_buff_t data structure
  */
-
-Token_t get_token(FILE* in);
+Data_buff_t data_buff_init(int capacity);
 
 /**
- * @brief creates Token
- * if error occurs 
+ * @brief adds character to databuff 
+ * if theres no more space available grow by INFLATE_MULTIPLIER or return error -1
  * 
- * @param state final state corespondating to read lexical unit
- * @param data_buff contents of lexical unit
- * @param len lenght of data_buff
- * @return valid token or token with type=INVALID_TOKEN
+ * @param data_buff 
+ * @param ch character to add 
+ * @return int 0 - succesfully aded char -1 failed allocation
  */
-Token_t proccess_data_buff(State state, char *data_buff, int len);
+int data_buff_add_char(Data_buff_t* data_buff, char ch);
+/**
+ * @brief clears data_buffs allocated string (for identifiers and string literals)
+ * 
+ * @param data_buff 
+ */
+void data_buff_free(Data_buff_t* data_buff);
 
+/**
+ * @brief Returns next token, skips white spaces in between the tokens
+ * characters are read from input stream and run through final state machine made to evaluate final token.
+ * data buff stores all essential characters to store final values for tokens e.g. "asd" -> asd is read and stored as string in string token 
+ * 
+ * @param in input stream
+ * @param data_buff initialized data_buff (data_buff_init)  
+ * @return Token_t resulting token 
+ */
+Token_t get_token(FILE *in, Data_buff_t* data_buff);
+
+/**
+ * @brief Combines state and data to create final token
+ * 
+ * @param state where fsm ended
+ * @param data_buff 
+ * @param read_new_line bool check for determining wheter multi line string results to TOKEN_SPACE or TOKEN_NEW_LINE
+ * @return Token_t final token
+ */
+Token_t token_create(State_t state, Data_buff_t* data_buff, bool read_new_line);
+
+/**
+ * @brief frees token allocated string data if toekn was already empty does nothing
+ * 
+ * @param token 
+ */
+void token_free(Token_t token);
 
 #endif // __SCANNER_H__
