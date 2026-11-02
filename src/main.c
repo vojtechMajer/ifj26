@@ -24,6 +24,7 @@ int main(void) {
     }
   }
 
+  data_buff_free(&data_buff);
   printf("%d\n", res.type);
 
   return 0;

@@ -13,6 +13,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+/**Doplnit funkce na čtení import */
+
+
 Token_t get_token(FILE *in, Data_buff_t *data_buff) {
   State_t curr_state = STATE_START;
   char read_symbol;
@@ -30,9 +33,9 @@ Token_t get_token(FILE *in, Data_buff_t *data_buff) {
 
     if (read_symbol == '\n')
       new_line_read = true;
-
+  /**Vysvětlení */
     if (!((curr_state != STATE_IDENTIFIER_F && read_symbol == '_') ||
-          read_symbol == '"' ||
+          read_symbol == '"'/* spravit " \" \" " */ ||
           (curr_state >= STATE_BLOCK_COMMENT_0 &&
            curr_state <= STATE_LINE_COMMENT_F))) {
       if (data_buff_add_char(data_buff, read_symbol) == -1)
@@ -43,7 +46,7 @@ Token_t get_token(FILE *in, Data_buff_t *data_buff) {
       ungetc(read_symbol, in);
 
       if (!((curr_state != STATE_IDENTIFIER_F && read_symbol == '_') ||
-            read_symbol == '"' ||
+            read_symbol == '"' /* spravit " \" \" " */||
             (curr_state >= STATE_BLOCK_COMMENT_0 &&
              curr_state <= STATE_LINE_COMMENT_F)))
         data_buff->size--; // unget symbol from data_buff
@@ -120,6 +123,7 @@ Token_t token_create(State_t state, Data_buff_t *data_buff, bool read_new_line) 
     return token;
   }
 
+  case STATE_LINE_COMMENT_0_F:
   case STATE_LINE_COMMENT_F:
     token.type = NEW_LINE_TOKEN;
     token.data.integer = -1;

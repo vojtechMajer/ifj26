@@ -29,8 +29,17 @@ int is_state_final(State_t state) { return (state > MARK_STATES_FINAL); }
 State_t fsm_step(State_t curr_state, char symbol) {
   switch (curr_state) {
   case STATE_START:
-    if (isalpha(symbol))
+    if (isalpha(symbol) || symbol == '@')
       return STATE_IDENTIFIER_F;
+    if (symbol == ':')
+      return STATE_COLON_F;
+    if (symbol == ';')
+      return STATE_SEMICOLON;
+    if (symbol == ')')
+      return STATE_CLOSING_BRACE_F;
+    if (symbol == ',')
+      return STATE_COMMA_F;
+
     if (symbol == '_')
       return STATE_UNDERSCORE;
     if (isdigit(symbol))
@@ -38,7 +47,7 @@ State_t fsm_step(State_t curr_state, char symbol) {
     if (symbol == '.')
       return STATE_DOUBLE_MISSING_DECIMAL_PART;
     if (symbol == '(')
-      return STATE_UNIT_UNFINISHED;
+      return STATE_UNIT_UNFINISHED_F;
 
     if (symbol == '=')
       return STATE_ASSIGMENT_F;
@@ -63,7 +72,7 @@ State_t fsm_step(State_t curr_state, char symbol) {
     return STATE_ERROR;
 
   case STATE_LINE_STRING_0:
-    if (isalpha(symbol) || isspace(symbol))
+    if (isalnum(symbol) || isspace(symbol))
       return STATE_LINE_STRING_0;
     if (symbol == '\\')
       return STATE_LINE_STRING_1;
@@ -100,7 +109,7 @@ State_t fsm_step(State_t curr_state, char symbol) {
 
   case STATE_DIVISION_F:
     if (symbol == '/')
-      return STATE_ROW_COMMENT_0;
+      return STATE_LINE_COMMENT_0_F;
     if (symbol == '*')
       return STATE_BLOCK_COMMENT_0;
     return STATE_ERROR;
@@ -121,9 +130,9 @@ State_t fsm_step(State_t curr_state, char symbol) {
       return STATE_BLOCK_COMMENT_F;
     return STATE_ERROR;
 
-  case STATE_ROW_COMMENT_0:
-    if (symbol != '\n' && symbol != '\r')
-      return STATE_ROW_COMMENT_0;
+  case STATE_LINE_COMMENT_0_F:
+    if (symbol != '\n' && symbol != '\r' && symbol != EOF)
+      return STATE_LINE_COMMENT_0_F;
     if (symbol == '\n' || symbol == '\r' || symbol == EOF)
       return STATE_LINE_COMMENT_F;
     return STATE_ERROR;
@@ -148,7 +157,7 @@ State_t fsm_step(State_t curr_state, char symbol) {
       return STATE_EQUALS_F;
     return STATE_ERROR;
 
-  case STATE_UNIT_UNFINISHED:
+  case STATE_UNIT_UNFINISHED_F:
     if (symbol == ')')
       return STATE_UNIT_F;
     return STATE_ERROR;
