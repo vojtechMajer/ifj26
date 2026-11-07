@@ -6,7 +6,7 @@
 #ifndef SYM_TABLE_H
 #define SYM_TABLE_H
 
-typedef enum { INT, STRING, DOUBLE, UNIT, KEYWORD, FAILED } sym_type_t;
+typedef enum { INT, STRING, DOUBLE, UNIT, KEYWORD, FAILED,BOOL,LIST,ANY } sym_type_t;
 
 typedef struct {
   char *identifier;
@@ -25,9 +25,9 @@ typedef struct {
 /**
  * @brief initilizes empty symbol table of size at least 22 and odd
  * @param size
- * @return pointer to sym table
+ * @return pointer to sym table / NULL if failed 
  */
-sym_table_t *init_sym_table(unsigned int size);
+sym_table_t *sym_table_init(unsigned int size);
 
 /**
  * @brief calculates index of idntifier in table if there was no collision
@@ -43,21 +43,21 @@ unsigned int hash_fun(sym_table_t *tab, const char *identifier);
  * @return returns key to the inserted symbol (returns size of table +1 if table
  * is full)
  */
-unsigned int insert_sym(sym_table_t *tab, const char *identifier);
+unsigned int sym_insert(sym_table_t *tab, const char *identifier);
 /**
  * @brief deletes symbol in the table
  * @param tab - pointer to the table
  * @param key - key of the element
  * @return returns 1 if successful, else 0
  */
-char delete_sym(sym_table_t *tab, unsigned int key);
+char sym_delete(sym_table_t *tab, unsigned int key);
 /**
  * @brief checks if symbol is already in table
  * @param tab - pointer to the table
  * @param identifier - string to look up
  * @return returns key to the symbol if found (returns size of table +1 if not)
  */
-unsigned int lookup_sym(sym_table_t *tab, const char *identifier);
+unsigned int sym_lookup(sym_table_t *tab, const char *identifier);
 /**
  * @brief checks if key is valid for table
  * @param tab - pointer to the table
@@ -72,7 +72,7 @@ char is_key_valid(sym_table_t *tab, unsigned int key);
  * @param type - type of symbol
  * @return returns 1 if successful, else returns 0
  */
-char set_sym_type_t(sym_table_t *tab, unsigned int key, sym_type_t type);
+char sym_set_type_t(sym_table_t *tab, unsigned int key, sym_type_t type);
 /**
  * @brief sets argument types of function
  * @param tab - pointer to the table
@@ -81,7 +81,7 @@ char set_sym_type_t(sym_table_t *tab, unsigned int key, sym_type_t type);
  * @param type - array of types
  * @return returns 1 if successful, else returns 0
  */
-char set_sym_arg(sym_table_t *tab, unsigned int key, unsigned int count,
+char sym_set_arg(sym_table_t *tab, unsigned int key, unsigned int count,
                  sym_type_t *type);
 /**
  * @brief sets if symbol is constant
@@ -90,7 +90,7 @@ char set_sym_arg(sym_table_t *tab, unsigned int key, unsigned int count,
  * @param value - set 1 if constant, 0 if not
  * @return returns 1 if successful, else returns 0
  */
-char set_sym_constant(sym_table_t *tab, unsigned int key, char value);
+char sym_set_constant(sym_table_t *tab, unsigned int key, char value);
 /**
  * @brief sets if symbol is initilized
  * @param tab - pointer to the table
@@ -98,35 +98,35 @@ char set_sym_constant(sym_table_t *tab, unsigned int key, char value);
  * @param value - set 1 if initilized, 0 if not
  * @return returns 1 if successful, else returns 0
  */
-char set_sym_initilized(sym_table_t *tab, unsigned int key, char value);
+char sym_set_initilized(sym_table_t *tab, unsigned int key, char value);
 /**
  * @brief checks if sym is already initilized
  * @param tab - pointer to the table
  * @param key - used as index in the table to be checked
  * @return returns 1 if true, else returns 0
  */
-char get_sym_initilized(sym_table_t *tab, unsigned int key);
+char sym_get_initilized(sym_table_t *tab, unsigned int key);
 /**
  * @brief checks if sym is constant
  * @param tab - pointer to the table
  * @param key - used as index in the table to be checked
  * @return returns 1 if true, else returns 0
  */
-char get_sym_constant(sym_table_t *tab, unsigned int key);
+char sym_get_constant(sym_table_t *tab, unsigned int key);
 /**
  * @brief checks number of aguments
  * @param tab - pointer to the table
  * @param key - used as index in the table to be checked
  * @return number of arguments
  */
-int get_sym_arg_count(sym_table_t *tab, unsigned int key);
+int sym_get_arg_count(sym_table_t *tab, unsigned int key);
 /**
  * @brief checks type of nth argument
  * @param tab - pointer to the table
  * @param key - used as index in the table to be checked
  * @return returns type
  */
-sym_type_t get_sym_nth_arg_type(sym_table_t *tab, unsigned int key,
+sym_type_t sym_get_nth_arg_type(sym_table_t *tab, unsigned int key,
                                 unsigned int n);
 /**
  * @brief checks type of symbol
@@ -134,17 +134,23 @@ sym_type_t get_sym_nth_arg_type(sym_table_t *tab, unsigned int key,
  * @param key - used as index in the table to be checked
  * @return returns type
  */
-sym_type_t get_sym_type_t(sym_table_t *tab, unsigned int key);
+sym_type_t sym_get_type_t(sym_table_t *tab, unsigned int key);
 /**
  * @brief initilizes keywords of IFJ26
  * @param tab - pointer to the table
  * @return 1 if successfull, 0 if not  
  */
-char init_keywords(sym_table_t *tab);
+char keywords_init(sym_table_t *tab);
 /**
  * @brief Frees the entire symbol table
  * @param tab pointer to the table
  * @return returns 1 if successful, else 0
  */
-char free_sym_table(sym_table_t *tab);
+char sym_table_free(sym_table_t *tab);
+/**
+ * @brief initilizes built in functions of IFJ26
+ * @param tab - pointer to the table
+ * @return 1 if successfull, 0 if not  
+ */
+char built_in_functions_init(sym_table_t *tab);
 #endif
