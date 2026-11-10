@@ -1,0 +1,281 @@
+/**
+ * @file codegen.c
+ * @author Idris Hradecký
+ * @brief generator kodu
+ * 
+ */
+
+#include "codegen.h"
+#include <string.h>
+#include <stdio.h>
+
+#define MAX_SEEN 256
+
+static void emit1(FILE *out, const char *name, Operand d) //emit1-3 - pomocne funkcie pre gen_instr
+{
+    fprintf(out, "%s ", name);
+    operand_print(out, d);
+    fprintf(out, "\n");
+}
+
+
+static void emit2(FILE *out, const char *name, Operand d, Operand a)
+{
+    fprintf(out, "%s ", name);
+    operand_print(out, d);
+    fprintf(out, " ");
+    operand_print(out, a);
+    fprintf(out, "\n");
+}
+
+static void emit3(FILE *out, const char *name, Operand d, Operand a, Operand b)
+{
+    fprintf(out, "%s ", name);
+    operand_print(out, d);
+    fprintf(out, " ");
+    operand_print(out, a);
+    fprintf(out, " ");
+    operand_print(out, b);
+    fprintf(out, "\n");
+}
+
+void operand_print(FILE *out, Operand o)
+{
+    switch (o.kind)
+    {
+        case OPR_INT:
+            fprintf(out, "int@%lld", (long long)o.v.i); 
+            break;
+        case OPR_FLOAT:
+            fprintf(out, "float@%a", o.v.f);
+            break;
+        case OPR_BOOL:
+            fprintf(out, "bool@%s", o.v.b ? "true" : "false");
+            break;
+        case OPR_NIL:
+            fprintf(out, "nil@nil");
+            break;
+        case OPR_TEMP:
+            fprintf(out, "LF@$t%d", o.v.id);
+            break;
+        case OPR_LABEL:
+            fprintf(out, "$L%d", o.v.id);
+            break;
+        case OPR_NONE:
+            break;
+        case OPR_STR:
+            fprintf(out, "string@");
+            for (const unsigned char *p = (const unsigned char *)o.v.s; *p; p++)
+            {
+                if (*p <= 32 || *p == 35 || *p == 92)
+                {
+                    fprintf(out, "\\%03d", *p);
+                } else
+                {
+                    fputc(*p, out);
+                }
+            }
+            break;
+        case OPR_VAR:
+            fprintf(out, "LF@%s$%d", o.v.s, o.scope_id);
+            break;
+        case OPR_FUNC:
+            fprintf(out, "%s", o.v.s);
+            break;
+        default:
+            break;
+    }
+}
+
+
+typedef struct {
+    OperandKind kind;
+    int id;
+    const char *name;
+    int scope_id;
+} Seen;
+
+static void def_once(FILE *out, Operand o, Seen *seen, int *count)
+{
+    if(o.kind != OPR_VAR && o.kind != OPR_TEMP)
+    {
+        return;
+    }
+    for(int i = 0; i < *count; i++)
+    {
+        if(seen[i].kind != o.kind)
+        {
+            continue;
+        }
+        if (o.kind == OPR_TEMP && seen[i].id == o.v.id)
+        {
+            return;
+        }
+        if(o.kind == OPR_VAR && 
+           strcmp(o.v.s, seen[i].name) == 0 && 
+           o.scope_id == seen[i].scope_id)
+        {
+            return;
+        }
+
+    }
+    if (*count >= MAX_SEEN)
+    {
+        return;
+    }
+
+    seen[*count].kind = o.kind;
+    if(o.kind == OPR_TEMP)
+    {
+        seen[*count].id = o.v.id;
+    } else
+    {
+            seen[*count].name = o.v.s;
+            seen[*count].scope_id = o.scope_id;
+    }
+    (*count)++;
+
+    emit1(out, "DEFVAR", o);
+}
+
+void gen_instr(FILE *out, Instr *ins)
+{
+    switch (ins->op)
+    {
+        case  I_MOVE:
+            emit2(out, "MOVE", ins->dst, ins->a);
+            break;
+        //----------OPERATIONS-----------
+        case  I_ADD:
+            emit3(out, "ADD", ins->dst, ins->a, ins->b);
+            break;
+        case  I_SUB:
+            emit3(out, "SUB", ins->dst, ins->a, ins->b);
+            break;
+        case  I_MUL:
+            emit3(out, "MUL", ins->dst, ins->a, ins->b);
+            break;
+        case  I_DIV:
+            emit3(out, "DIV", ins->dst, ins->a, ins->b);
+            break;
+        //----------COMPARISONS-----------
+        case  I_LT:
+            emit3(out, "LT", ins->dst, ins->a, ins->b);
+            break;
+        case  I_GT:
+            emit3(out, "GT", ins->dst, ins->a, ins->b);
+            break;
+        case  I_EQ:
+            emit3(out, "EQ", ins->dst, ins->a, ins->b);
+            break;
+        case  I_LE:
+            emit3(out, "GT", ins->dst, ins->a, ins->b);
+            emit2(out, "NOT", ins->dst, ins->dst);
+            break;
+        case  I_GE:
+            emit3(out, "LT", ins->dst, ins->a, ins->b);
+            emit2(out, "NOT", ins->dst, ins->dst);
+            break;
+        case  I_NE:
+            emit3(out, "EQ", ins->dst, ins->a, ins->b);
+            emit2(out, "NOT", ins->dst, ins->dst);
+            break;
+        case I_JUMPIFFALSE:
+            fprintf(out, "JUMPIFEQ ");
+            operand_print(out, ins->dst);
+            fprintf(out, " ");
+            operand_print(out, ins->a);
+            fprintf(out, " bool@false\n");
+            break;
+        
+        case  I_NOT:
+            emit2(out, "NOT", ins->dst, ins->a);
+            break;
+
+        case  I_LABEL:
+            emit1(out, "LABEL", ins->dst);
+            break;
+        case  I_JUMP:
+            emit1(out, "JUMP", ins->dst);
+            break;
+        
+        case I_PUSH_ARG:
+            fprintf(out, "PUSHS ");
+            operand_print(out, ins->a);
+            fprintf(out, "\n");
+            break;
+        case I_CALL:
+            fprintf(out, "CALL ");
+            operand_print(out, ins->a);
+            fprintf(out, "\n");
+            if(ins->dst.kind != OPR_NONE)
+            {
+                fprintf(out, "MOVE ");
+                operand_print(out, ins->dst);
+                fprintf(out, " GF@%%ret\n");
+            }
+            break;
+        case I_RETURN:
+            if (ins->a.kind != OPR_NONE)
+            {
+                fprintf(out, "MOVE GF@%%ret ");
+                operand_print(out, ins->a);
+                fprintf(out, "\n");
+            }
+            fprintf(out, "POPFRAME\nRETURN\n");
+            break;
+        
+        default:
+            fprintf(stderr, "codegen: unknown opcode %d\n", ins->op);
+            break;
+    }
+}
+
+void gen_func(FILE *out, IrFunc *f)
+{
+    fprintf(out, "LABEL %s\n", f->name);
+    fprintf(out, "CREATEFRAME\nPUSHFRAME\n");                       // vytvorí lokálny rámec LF
+
+    Seen seen[MAX_SEEN];                                            // pole seen zapisuje ktoré premenné už videl
+    int count = 0;
+
+    for (int i = 0; i < f->param_count; i++)
+    {
+        def_once(out, opr_var(f->params[i], 1), seen, &count);
+    }
+    for (int i = 0; i < f->param_count; i++)
+    {
+        emit1(out, "POPS", opr_var(f->params[i], 1));
+    }
+
+    for (Instr *i = f->head; i != NULL; i = i->next)
+    {
+        def_once(out, i->dst, seen, &count);
+        def_once(out, i->a, seen, &count);
+        def_once(out, i->b, seen, &count);
+    }
+    for (Instr *i = f->head; i != NULL; i = i->next)
+    {
+        gen_instr(out, i);
+    }
+
+    if (f->tail == NULL || f->tail->op != I_RETURN)
+    {
+        fprintf(out, "MOVE GF@%%ret nil@nil\n");
+        fprintf(out, "POPFRAME\nRETURN\n");
+    }
+   
+}
+
+void gen_program(FILE *out, IrFunc **funcs, int count, const char *main_name)
+{
+    fprintf(out, ".IFJcode26\n");
+    fprintf(out, "DEFVAR GF@%%ret\n");
+    fprintf(out, "CALL %s\n", main_name);
+    fprintf(out, "EXIT int@0\n");
+
+    for (int i = 0; i < count; i++)
+    {
+        gen_func(out, funcs[i]);
+    }
+}
