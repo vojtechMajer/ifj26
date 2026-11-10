@@ -11,7 +11,7 @@
 
 #define MAX_SEEN 256
 
-static void emit1(FILE *out, const char *name, Operand d) //emit1-3 - pomocne funkcie pre gen_instr
+static void emit1(FILE *out, char *name, Operand d) //emit1-3 - pomocne funkcie pre gen_instr
 {
     fprintf(out, "%s ", name);
     operand_print(out, d);
@@ -19,7 +19,7 @@ static void emit1(FILE *out, const char *name, Operand d) //emit1-3 - pomocne fu
 }
 
 
-static void emit2(FILE *out, const char *name, Operand d, Operand a)
+static void emit2(FILE *out, char *name, Operand d, Operand a)
 {
     fprintf(out, "%s ", name);
     operand_print(out, d);
@@ -28,7 +28,7 @@ static void emit2(FILE *out, const char *name, Operand d, Operand a)
     fprintf(out, "\n");
 }
 
-static void emit3(FILE *out, const char *name, Operand d, Operand a, Operand b)
+static void emit3(FILE *out, char *name, Operand d, Operand a, Operand b)
 {
     fprintf(out, "%s ", name);
     operand_print(out, d);
@@ -111,9 +111,9 @@ static void def_once(FILE *out, Operand o, Seen *seen, int *count)
         {
             return;
         }
-        if(o.kind == OPR_VAR && 
-           strcmp(o.v.s, seen[i].name) == 0 && 
-           o.scope_id == seen[i].scope_id)
+        if(o.kind == OPR_VAR &&                         // operand je premenna z programu
+           strcmp(o.v.s, seen[i].name) == 0 &&          // rovnake meno
+           o.scope_id == seen[i].scope_id)              // su z rovnakeho bloku
         {
             return;
         }
@@ -267,7 +267,7 @@ void gen_func(FILE *out, IrFunc *f)
    
 }
 
-void gen_program(FILE *out, IrFunc **funcs, int count, const char *main_name)
+void gen_program(FILE *out, IrFunc **funcs, int count, char *main_name)
 {
     fprintf(out, ".IFJcode26\n");
     fprintf(out, "DEFVAR GF@%%ret\n");
