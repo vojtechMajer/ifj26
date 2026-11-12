@@ -16,6 +16,7 @@ typedef enum {
   STATE_MULTI_LINE_STRING_1,
   STATE_MULTI_LINE_STRING_2,
   STATE_BLOCK_COMMENT_0,
+  STATE_BLOCK_COMMENT_NESTED,
   STATE_BLOCK_COMMENT_1,
 
   MARK_STATES_FINAL,
@@ -58,9 +59,10 @@ typedef enum {
  * states marked with _F are valid others are not
  * @param curr_state 
  * @param symbol next symbol to process
+ * @param num_comment_indents stack of / * push \* / pop * /
  * @return State next step of automat
  */
-State_t fsm_step(State_t curr_state, char symbol);
+State_t fsm_step(State_t curr_state, char symbol, int* num_comment_starts);
 
 /**
  * @brief Determins whether state is final or not

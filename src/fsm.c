@@ -26,7 +26,8 @@ int is_state_final(State_t state) { return (state > MARK_STATES_FINAL); }
  * Line string literal..|x|.........|x|
  *
  */
-State_t fsm_step(State_t curr_state, char symbol) {
+State_t fsm_step(State_t curr_state, char symbol, int* num_comment_starts) {
+
   switch (curr_state) {
   case STATE_START:
     if (isalpha(symbol) || symbol == '@')
@@ -111,15 +112,36 @@ State_t fsm_step(State_t curr_state, char symbol) {
     if (symbol == '/')
       return STATE_LINE_COMMENT_0_F;
     if (symbol == '*')
+    {
+      (*num_comment_starts)++;
       return STATE_BLOCK_COMMENT_0;
+    }
     return STATE_ERROR;
 
   case STATE_BLOCK_COMMENT_0:
+  {
+    if (symbol == '/')
+      return STATE_BLOCK_COMMENT_NESTED;
     if (symbol != '*')
       return STATE_BLOCK_COMMENT_0;
     if (symbol == '*')
+    {
       return STATE_BLOCK_COMMENT_1;
+    }
     return STATE_ERROR;
+  }
+
+  case STATE_BLOCK_COMMENT_NESTED:
+  {
+    if (symbol != '*')
+      return STATE_BLOCK_COMMENT_0;
+    if (symbol == '*')
+    {
+      (*num_comment_starts)++;
+      return STATE_BLOCK_COMMENT_1;
+    }
+    return STATE_ERROR;
+  }
 
   case STATE_BLOCK_COMMENT_1:
     if (symbol != '*' && symbol != '/')
@@ -127,7 +149,14 @@ State_t fsm_step(State_t curr_state, char symbol) {
     if (symbol == '*')
       return STATE_BLOCK_COMMENT_1;
     if (symbol == '/')
-      return STATE_BLOCK_COMMENT_F;
+    {
+      (*num_comment_starts)--;
+
+      if ((*num_comment_starts) == 0)
+        return STATE_BLOCK_COMMENT_F;
+      else 
+        return STATE_BLOCK_COMMENT_0;
+    }
     return STATE_ERROR;
 
   case STATE_LINE_COMMENT_0_F:

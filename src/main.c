@@ -8,11 +8,11 @@ int main(void) {
   Token_t res;
   Data_buff_t data_buff = data_buff_init(DATA_BUFF_BASE_CAP);
 
-  if (!valid_import(stdin, &data_buff))
-  {
-    printf("invalid usage or missing import.*\n");
-    return -1;
-  }
+  // if (!valid_import(stdin, &data_buff))
+  // {
+  //   printf("invalid usage or missing import.*\n");
+  //   return -1;
+  // }
 
   while ((res = get_token(stdin, &data_buff)).type != INVALID_TOKEN) {
     printf("CODE: %d INDENT: %u VALUE: ", res.type, res.indentation);

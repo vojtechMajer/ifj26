@@ -39,8 +39,9 @@ Token_t get_token(FILE *in, Data_buff_t *data_buff) {
 
   ungetc(read_symbol, in); // return read non space character to stdin
 
+  int num_comment_nesting = 0;
   while ((read_symbol = getc(in)) != EOF) {
-    State_t next_state = fsm_step(curr_state, read_symbol);
+    State_t next_state = fsm_step(curr_state, read_symbol, &num_comment_nesting);
 
     if (read_symbol == '\n')
       new_line_read = true;
