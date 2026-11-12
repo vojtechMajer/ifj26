@@ -34,7 +34,7 @@ State_t fsm_step(State_t curr_state, char symbol) {
     if (symbol == ':')
       return STATE_COLON_F;
     if (symbol == ';')
-      return STATE_SEMICOLON;
+      return STATE_SEMICOLON_F;
     if (symbol == ')')
       return STATE_CLOSING_BRACE_F;
     if (symbol == ',')
@@ -45,7 +45,7 @@ State_t fsm_step(State_t curr_state, char symbol) {
     if (isdigit(symbol))
       return STATE_INTEGER_F;
     if (symbol == '.')
-      return STATE_DOUBLE_MISSING_DECIMAL_PART;
+      return STATE_DOUBLE_MISSING_DECIMAL_PART_DOT_F;
     if (symbol == '(')
       return STATE_UNIT_UNFINISHED_F;
 
@@ -223,7 +223,7 @@ State_t fsm_step(State_t curr_state, char symbol) {
       return STATE_DOUBLE_UNFINISHED_UNDERSCORE;
     return STATE_ERROR;
 
-  case STATE_DOUBLE_MISSING_DECIMAL_PART:
+  case STATE_DOUBLE_MISSING_DECIMAL_PART_DOT_F:
     if (isdigit(symbol))
       return STATE_DOUBLE_F;
     return STATE_ERROR;
