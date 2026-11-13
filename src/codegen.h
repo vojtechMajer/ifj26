@@ -7,7 +7,7 @@
 
 /**
  * 
- * @brief vypíše jeden operand v IFJ26
+ * @brief vypíše jeden operand v IFJcode26
  * @param out vystupovy subor
  * @param o operand ktorý sa ma vypísat
  */
@@ -15,7 +15,7 @@ void operand_print(FILE *out, Operand o);
 
 /**
  * 
- * @brief vypíše jednu 3AC instrukciu ako IFJ26
+ * @brief vypíše jednu 3AC instrukciu ako IFJcode26
  * @param out vystupovy subor
  * @param ins instrukcia ktorsa sa vypise
  */
@@ -33,10 +33,9 @@ void gen_func(FILE *out, IrFunc *f);
  * 
  * @brief vypíše cely program
  * @param out vystup
- * @param funcs pole funkcii programu
- * @param count pocet funkcii v programu
+ * @param p program, jeho funkcie a pocet funckii
  * @param main_name meno funkcie ktorou program zacina
  */
-void gen_program(FILE *out, IrFunc **funcs, int count, char *main_name);
+void gen_program(FILE *out, IrProgram *p, char *main_name);
 
 #endif

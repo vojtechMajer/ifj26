@@ -267,15 +267,15 @@ void gen_func(FILE *out, IrFunc *f)
    
 }
 
-void gen_program(FILE *out, IrFunc **funcs, int count, char *main_name)
+void gen_program(FILE *out, IrProgram *p, char *main_name)
 {
     fprintf(out, ".IFJcode26\n");
     fprintf(out, "DEFVAR GF@%%ret\n");
     fprintf(out, "CALL %s\n", main_name);
     fprintf(out, "EXIT int@0\n");
 
-    for (int i = 0; i < count; i++)
+    for (int i = 0; i < p->count; i++)
     {
-        gen_func(out, funcs[i]);
+        gen_func(out, p->funcs[i]);
     }
 }

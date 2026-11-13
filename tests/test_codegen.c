@@ -1,6 +1,5 @@
 /**
  * @file test_codegen.c
- * @author Idris Hradecký
  * @brief testy generatora kodu (codegen.c)
  *
  * AI (Claude Opus 5.5, Anthropic): cely tento subor vytvorila AI.
@@ -445,7 +444,7 @@ static void tests_program(void)
         printf("FAIL  IrProgram pocet funkcii (%d)\n", p->count);
     }
 
-    gen_program(f, p->funcs, p->count, "main");
+    gen_program(f, p, "main");
     read_back(f, buf);
     fclose(f);
     ir_program_free(p);
@@ -531,7 +530,7 @@ int main(int argc, char **argv)
         {
             return 99;
         }
-        gen_program(stdout, p->funcs, p->count, "main");
+        gen_program(stdout, p, "main");
         ir_program_free(p);
         return 0;
     }
@@ -822,16 +821,16 @@ void gen_func(FILE *out, IrFunc *f)
    
 }
 
-void gen_program(FILE *out, IrFunc **funcs, int count, char *main_name)
+void gen_program(FILE *out, IrProgram *p, char *main_name)
 {
     fprintf(out, ".IFJcode26\n");
     fprintf(out, "DEFVAR GF@%%ret\n");
     fprintf(out, "CALL %s\n", main_name);
     fprintf(out, "EXIT int@0\n");
 
-    for (int i = 0; i < count; i++)
+    for (int i = 0; i < p->count; i++)
     {
-        gen_func(out, funcs[i]);
+        gen_func(out, p->funcs[i]);
     }
 }
 #endif
