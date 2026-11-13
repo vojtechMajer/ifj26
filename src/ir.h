@@ -77,6 +77,11 @@ typedef struct {
     Instr *tail;          // posledna
 } IrFunc;
 
+typedef struct {
+    IrFunc **funcs;       // pole ukazovatelov na funkcie
+    int count;            // pocet funkcii
+} IrProgram;
+
 /**
  * 
  * @brief  vytvorenie novej funkcie
@@ -101,12 +106,47 @@ Instr  *ir_emit(IrFunc *f, Opcode op, Operand dst, Operand a, Operand b);
 
 /**
  * 
+ * @brief  prida novy parameter do funkcie, meno parametra sa kopiruje
+ * @param  f funkcia
+ * @param name nazov parametra
+ * @return 0 - parameter sa pridal, 1 - chyba pamate
+ * 
+ */
+int ir_func_add_param(IrFunc *f, const char *name);
+
+/**
+ * 
  * @brief  uvolnenie funkcie, instrukcii a parametrov
  * @param  f funkcia
  * 
  */
 void    ir_func_free(IrFunc *f);
 
+/**
+ * 
+ * @brief  vytvory prazdny program
+ * @return novy program, NULL pri chybe pamati
+ * 
+ */
+IrProgram *ir_program_new(void);
+
+/**
+ * 
+ * @brief  prida funkciu na koniec programu
+ * @param p program
+ * @param f funkcia
+ * @return 0 - funckia sa pridala, 1 - chyba pamate
+ * 
+ */
+int ir_program_add_func(IrProgram *p, IrFunc *f);
+
+/**
+ * 
+ * @brief  uvolni cely program a jeho funkcie
+ * @param p program
+ * 
+ */
+void ir_program_free(IrProgram *p);
 
 /**
  * @brief vytvorenie operandy, kazdy vrati hotovy operand svojho druhu
@@ -143,15 +183,5 @@ int ir_temp_new(void);
  * 
  */
 int ir_label_new(void);
-
-/**
- * 
- * @brief  prida novy parameter do funkcie, meno parametra sa kopiruje
- * @param  f funkcia
- * @param name nazov parametra
- * @return 0 - parameter sa pridal, 1 - chyba pamate
- * 
- */
-int ir_func_add_param(IrFunc *f, const char *name);
 
 #endif

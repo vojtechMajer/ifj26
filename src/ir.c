@@ -12,7 +12,6 @@
 
 IrFunc *ir_func_new(const char *name)
 {
-
     IrFunc *f = malloc(sizeof(IrFunc));
     if(f == NULL)
     {
@@ -170,6 +169,48 @@ void ir_func_free(IrFunc *f)
     free((char*)f->name);
 
     free(f);
+}
+
+IrProgram *ir_program_new(void)
+{
+    IrProgram *p = malloc(sizeof(IrProgram));
+    if(p == NULL)
+    {
+        return NULL;
+    }
+    
+    p->funcs = NULL;
+    p->count = 0;
+
+    return p;
+}
+
+int ir_program_add_func(IrProgram *p, IrFunc *f)
+{
+    IrFunc **tmp = realloc(p->funcs, (p->count+1)* sizeof(IrFunc *));
+    if(tmp == NULL)
+    {
+        return 1;
+    }
+    p->funcs = tmp;
+    p->funcs[p->count] = f;
+    p->count++;
+
+    return 0;
+}
+
+void ir_program_free(IrProgram *p)
+{
+    if(p == NULL)
+    {
+        return;
+    }
+    for(int i = 0; i<p->count;i++)
+    {
+        ir_func_free(p->funcs[i]);
+    }
+    free(p->funcs);
+    free(p);
 }
 
 Operand opr_none(void)
