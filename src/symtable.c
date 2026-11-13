@@ -1,4 +1,5 @@
 #include "symtable.h"
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,7 +10,7 @@
  * symbol table
  */
 
-sym_table_t *init_sym_table(unsigned int size) {
+sym_table_t *sym_table_init(unsigned int size) {
   if (size < 22 || size % 2 == 0)
     return NULL;
   sym_table_t *tmp;
@@ -22,7 +23,7 @@ sym_table_t *init_sym_table(unsigned int size) {
     return NULL;
   }
   tmp->table_size = size;
-  init_keywords(tmp);
+  keywords_init(tmp);
   return tmp;
 }
 
@@ -38,10 +39,10 @@ unsigned int hash_fun(sym_table_t *tab, const char *identifier) {
   return (unsigned int)(hash % tab->table_size);
 }
 
-unsigned int insert_sym(sym_table_t *tab, const char *identifier) {
+unsigned int sym_insert(sym_table_t *tab, const char *identifier) {
   if (tab == NULL || tab->table_size == 0 || tab->first_elem == NULL ||
       identifier == NULL)
-    return 0;
+    return UINT_MAX;
 
   unsigned int index = hash_fun(tab, identifier);
   unsigned int start = index;
@@ -70,11 +71,16 @@ unsigned int insert_sym(sym_table_t *tab, const char *identifier) {
   strcpy(tmp->identifier, identifier);
 
   tab->first_elem[index] = tmp;
+  tab->first_elem[index]->arg_count = -1;
+  tab->first_elem[index]->arg_type = NULL;
+  tab->first_elem[index]->constant = 0;
+  tab->first_elem[index]->initialized = 0;
+  tab->first_elem[index]->type = ANY;
 
   return index;
 }
 
-unsigned int lookup_sym(sym_table_t *tab, const char *identifier) {
+unsigned int sym_lookup(sym_table_t *tab, const char *identifier) {
   if (tab == NULL || tab->table_size == 0 || tab->first_elem == NULL ||
       identifier == NULL)
     return 0;
@@ -101,40 +107,39 @@ char is_key_valid(sym_table_t *tab, unsigned int key) {
   if (tab == NULL || tab->table_size == 0 || tab->table_size <= key)
     return 0;
   if (tab->first_elem[key] != NULL)
-    return (1);
+    return 1;
 
   return 0;
 }
 
-char set_sym_type_t(sym_table_t *tab, unsigned int key, sym_type_t type) {
-  if (tab == NULL || tab->table_size == 0 || !is_key_valid(tab, key))
+char sym_set_type_t(sym_table_t *tab, unsigned int key, sym_type_t type) {
+  if (!is_key_valid(tab, key))
     return 0;
   tab->first_elem[key]->type = type;
   return 1;
 }
 
-char set_sym_arg(sym_table_t *tab, unsigned int key, unsigned int count,
+char sym_set_arg(sym_table_t *tab, unsigned int key, unsigned int count,
                  sym_type_t *type) {
-  if (tab == NULL || tab->table_size == 0 || !is_key_valid(tab, key) ||
-      type == NULL || count == 0)
+  if (!is_key_valid(tab, key) || (type == NULL && count != 0))
     return 0;
 
-  sym_type_t *tmp = malloc(count * sizeof(sym_type_t));
-  if (tmp == NULL)
-    return 0;
+  if (count != 0) {
+    sym_type_t *tmp = malloc(count * sizeof(sym_type_t));
+    if (tmp == NULL)
+      return 0;
 
-  tab->first_elem[key]->arg_type = tmp;
-  for (size_t i = 0; i < count; i++) {
-    tab->first_elem[key]->arg_type[i] = type[i];
+    tab->first_elem[key]->arg_type = tmp;
+    for (size_t i = 0; i < count; i++) {
+      tab->first_elem[key]->arg_type[i] = type[i];
+    }
   }
-
   tab->first_elem[key]->arg_count = count;
 
   return 1;
 }
-char set_sym_constant(sym_table_t *tab, unsigned int key, char value) {
-  if (tab == NULL || tab->table_size == 0 || !is_key_valid(tab, key) ||
-      !((value == 0) || (value == 1)))
+char sym_set_constant(sym_table_t *tab, unsigned int key, char value) {
+  if (!is_key_valid(tab, key) || !((value == 0) || (value == 1)))
     return 0;
 
   tab->first_elem[key]->constant = value;
@@ -142,9 +147,8 @@ char set_sym_constant(sym_table_t *tab, unsigned int key, char value) {
   return 1;
 }
 
-char set_sym_initilized(sym_table_t *tab, unsigned int key, char value) {
-  if (tab == NULL || tab->table_size == 0 || !is_key_valid(tab, key) ||
-      !((value == 0) || (value == 1)))
+char sym_set_initilized(sym_table_t *tab, unsigned int key, char value) {
+  if (!is_key_valid(tab, key) || !((value == 0) || (value == 1)))
     return 0;
 
   tab->first_elem[key]->initialized = value;
@@ -152,73 +156,72 @@ char set_sym_initilized(sym_table_t *tab, unsigned int key, char value) {
   return 1;
 }
 
-char get_sym_initilized(sym_table_t *tab, unsigned int key) {
-  if (tab == NULL || tab->table_size == 0 || !is_key_valid(tab, key))
+char sym_get_initilized(sym_table_t *tab, unsigned int key) {
+  if (!is_key_valid(tab, key))
     return 0;
   return tab->first_elem[key]->initialized;
 }
 
-char get_sym_constant(sym_table_t *tab, unsigned int key) {
-  if (tab == NULL || tab->table_size == 0 || !is_key_valid(tab, key))
+char sym_get_constant(sym_table_t *tab, unsigned int key) {
+  if (!is_key_valid(tab, key))
     return 0;
   return tab->first_elem[key]->constant;
 }
 
-int get_sym_arg_count(sym_table_t *tab, unsigned int key) {
-  if (tab == NULL || tab->table_size == 0 || !is_key_valid(tab, key))
-    return 0;
+int sym_get_arg_count(sym_table_t *tab, unsigned int key) {
+  if (!is_key_valid(tab, key))
+    return UINT_MAX;
   return tab->first_elem[key]->arg_count;
 }
 
-sym_type_t get_sym_nth_arg_type(sym_table_t *tab, unsigned int key,
+sym_type_t sym_get_nth_arg_type(sym_table_t *tab, unsigned int key,
                                 unsigned int n) {
-  if (tab == NULL || tab->table_size == 0 || !is_key_valid(tab, key) ||
-      n >= tab->first_elem[key]->arg_count)
+  if (!is_key_valid(tab, key) || n >= tab->first_elem[key]->arg_count ||
+      tab->first_elem[key]->arg_type == NULL)
     return FAILED;
   return tab->first_elem[key]->arg_type[n];
 }
-sym_type_t get_sym_type_t(sym_table_t *tab, unsigned int key) {
-  if (tab == NULL || tab->table_size == 0 || !is_key_valid(tab, key))
+sym_type_t sym_get_type_t(sym_table_t *tab, unsigned int key) {
+  if (!is_key_valid(tab, key))
     return FAILED;
   return tab->first_elem[key]->type;
 }
 
-char init_keywords(sym_table_t *tab) {
+char keywords_init(sym_table_t *tab) {
   if (tab == NULL || tab->table_size < 22)
     return 0;
-  unsigned int *keys = malloc(22 * sizeof(unsigned int));
-  keys[21] = insert_sym(tab, "def");
-  keys[0] = insert_sym(tab, "do");
-  keys[1] = insert_sym(tab, "Double");
-  keys[2] = insert_sym(tab, "else");
-  keys[3] = insert_sym(tab, "if");
-  keys[4] = insert_sym(tab, "import");
-  keys[5] = insert_sym(tab, "int");
-  keys[6] = insert_sym(tab, "return");
-  keys[7] = insert_sym(tab, "String");
-  keys[8] = insert_sym(tab, "then");
-  keys[9] = insert_sym(tab, "Unit");
-  keys[10] = insert_sym(tab, "val");
-  keys[11] = insert_sym(tab, "var");
-  keys[12] = insert_sym(tab, "while");
+  unsigned int keys[22];
+  keys[21] = sym_insert(tab, "def");
+  keys[0] = sym_insert(tab, "do");
+  keys[1] = sym_insert(tab, "Double");
+  keys[2] = sym_insert(tab, "else");
+  keys[3] = sym_insert(tab, "if");
+  keys[4] = sym_insert(tab, "import");
+  keys[5] = sym_insert(tab, "int");
+  keys[6] = sym_insert(tab, "return");
+  keys[7] = sym_insert(tab, "String");
+  keys[8] = sym_insert(tab, "then");
+  keys[9] = sym_insert(tab, "Unit");
+  keys[10] = sym_insert(tab, "val");
+  keys[11] = sym_insert(tab, "var");
+  keys[12] = sym_insert(tab, "while");
   // additional
-  keys[13] = insert_sym(tab, "Boolean");
-  keys[14] = insert_sym(tab, "case");
-  keys[15] = insert_sym(tab, "class");
-  keys[16] = insert_sym(tab, "extension");
-  keys[17] = insert_sym(tab, "for");
-  keys[18] = insert_sym(tab, "List");
-  keys[19] = insert_sym(tab, "match");
-  keys[20] = insert_sym(tab, "type");
+  keys[13] = sym_insert(tab, "Boolean");
+  keys[14] = sym_insert(tab, "case");
+  keys[15] = sym_insert(tab, "class");
+  keys[16] = sym_insert(tab, "extension");
+  keys[17] = sym_insert(tab, "for");
+  keys[18] = sym_insert(tab, "List");
+  keys[19] = sym_insert(tab, "match");
+  keys[20] = sym_insert(tab, "type");
   for (size_t i = 0; i < 22; i++) {
-    set_sym_type_t(tab, keys[i], KEYWORD);
+    sym_set_type_t(tab, keys[i], KEYWORD);
   }
-  free(keys);
   return 1;
 }
 
-char delete_sym(sym_table_t *tab, unsigned int key) {
-  if (tab == NULL || tab->table_size == 0 || !is_key_valid(tab, key))
+char sym_delete(sym_table_t *tab, unsigned int key) {
+  if (!is_key_valid(tab, key))
     return 0;
   if (tab->first_elem[key]->identifier != NULL)
     free(tab->first_elem[key]->identifier);
@@ -230,19 +233,164 @@ char delete_sym(sym_table_t *tab, unsigned int key) {
   return 1;
 }
 
-char free_sym_table(sym_table_t *tab) {
+char sym_table_free(sym_table_t *tab) {
   if (tab == NULL || tab->table_size == 0)
     return 0;
 
   if (tab->first_elem != NULL) {
     for (unsigned int i = 0; i < tab->table_size; i++) {
       if (tab->first_elem[i] != NULL) {
-        delete_sym(tab, i);
+        sym_delete(tab, i);
       }
     }
     free(tab->first_elem);
   }
 
   free(tab);
+  return 1;
+}
+
+char built_in_functions_init(sym_table_t *tab) {
+  if (tab == NULL || tab->table_size == 0)
+    return 0;
+  unsigned int key;
+  sym_type_t args[3];
+
+  // readLine(): String
+  key = sym_insert(tab, "readLine");
+  if (!is_key_valid(tab, key))
+    return 0;
+  sym_set_type_t(tab, key, STRING);
+  sym_set_arg(tab, key, 0, NULL);
+  sym_set_constant(tab, key, 1);
+  sym_set_initilized(tab, key, 1);
+
+  // readBooleanMaybe(): Boolean | Unit
+  key = sym_insert(tab, "readBooleanMaybe");
+  if (!is_key_valid(tab, key))
+    return 0;
+  sym_set_type_t(tab, key, BOOL);
+  sym_set_arg(tab, key, 0, NULL);
+  sym_set_constant(tab, key, 1);
+  sym_set_initilized(tab, key, 1);
+
+  // readBoolean(): Boolean
+  key = sym_insert(tab, "readBoolean");
+  if (!is_key_valid(tab, key))
+    return 0;
+  sym_set_type_t(tab, key, BOOL);
+  sym_set_arg(tab, key, 0, NULL);
+  sym_set_constant(tab, key, 1);
+  sym_set_initilized(tab, key, 1);
+
+  // readIntMaybe(): Int | Unit
+  key = sym_insert(tab, "readIntMaybe");
+  if (!is_key_valid(tab, key))
+    return 0;
+  sym_set_type_t(tab, key, INT);
+  sym_set_arg(tab, key, 0, NULL);
+  sym_set_constant(tab, key, 1);
+  sym_set_initilized(tab, key, 1);
+
+  // readInt(): Int
+  key = sym_insert(tab, "readInt");
+  if (!is_key_valid(tab, key))
+    return 0;
+  sym_set_type_t(tab, key, INT);
+  sym_set_arg(tab, key, 0, NULL);
+  sym_set_constant(tab, key, 1);
+  sym_set_initilized(tab, key, 1);
+
+  // readDoubleMaybe(): Double | Unit
+  key = sym_insert(tab, "readDoubleMaybe");
+  if (!is_key_valid(tab, key))
+    return 0;
+  sym_set_type_t(tab, key, DOUBLE);
+  sym_set_arg(tab, key, 0, NULL);
+  sym_set_constant(tab, key, 1);
+  sym_set_initilized(tab, key, 1);
+
+  // readDouble(): Double
+  key = sym_insert(tab, "readDouble");
+  if (!is_key_valid(tab, key))
+    return 0;
+  sym_set_type_t(tab, key, DOUBLE);
+  sym_set_arg(tab, key, 0, NULL);
+  sym_set_constant(tab, key, 1);
+  sym_set_initilized(tab, key, 1);
+
+  // toStr(value: Any): String
+  key = sym_insert(tab, "toStr");
+  if (!is_key_valid(tab, key))
+    return 0;
+  sym_set_type_t(tab, key, STRING);
+  args[0] = ANY;
+  sym_set_arg(tab, key, 1, args);
+  sym_set_constant(tab, key, 1);
+  sym_set_initilized(tab, key, 1);
+
+  //  print(value: Any): Unit
+  key = sym_insert(tab, "print");
+  if (!is_key_valid(tab, key))
+    return 0;
+  sym_set_type_t(tab, key, UNIT);
+  args[0] = ANY;
+  sym_set_arg(tab, key, 1, args);
+  sym_set_constant(tab, key, 1);
+  sym_set_initilized(tab, key, 1);
+
+  // toInt(value: Double): Int
+  key = sym_insert(tab, "toInt");
+  if (!is_key_valid(tab, key))
+    return 0;
+  sym_set_type_t(tab, key, INT);
+  args[0] = DOUBLE;
+  sym_set_arg(tab, key, 1, args);
+  sym_set_constant(tab, key, 1);
+  sym_set_initilized(tab, key, 1);
+
+  // strLength(value: String): Int
+  key = sym_insert(tab, "strLength");
+  if (!is_key_valid(tab, key))
+    return 0;
+  sym_set_type_t(tab, key, INT);
+  args[0] = STRING;
+  sym_set_arg(tab, key, 1, args);
+  sym_set_constant(tab, key, 1);
+  sym_set_initilized(tab, key, 1);
+
+  // subStr(value: String, start: Int, end: Int): String
+  key = sym_insert(tab, "subStr");
+  if (!is_key_valid(tab, key))
+    return 0;
+  sym_set_type_t(tab, key, STRING);
+  args[0] = STRING;
+  args[1] = INT;
+  args[2] = INT;
+  sym_set_arg(tab, key, 3, args);
+  sym_set_constant(tab, key, 1);
+  sym_set_initilized(tab, key, 1);
+
+  // ord(value: String, index: Int): Int
+  key = sym_insert(tab, "ord");
+  if (!is_key_valid(tab, key))
+    return 0;
+  sym_set_type_t(tab, key, INT);
+  args[0] = STRING;
+  args[1] = INT;
+  sym_set_arg(tab, key, 2, args);
+  sym_set_constant(tab, key, 1);
+  sym_set_initilized(tab, key, 1);
+
+  // chr(code: Int): String
+  key = sym_insert(tab, "chr");
+  if (!is_key_valid(tab, key))
+    return 0;
+  sym_set_type_t(tab, key, STRING);
+  args[0] = INT;
+  sym_set_arg(tab, key, 1, args);
+  sym_set_constant(tab, key, 1);
+  sym_set_initilized(tab, key, 1);
+
   return 1;
 }
