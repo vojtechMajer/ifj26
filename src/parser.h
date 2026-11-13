@@ -4,6 +4,8 @@
 #include "scanner.h"
 #include <stdbool.h>
 
+#define EXTRA_ROWS_COLS_PT 4
+
 typedef enum {
   NODE_OPERATION,
   NODE_NUMBER,
@@ -23,8 +25,20 @@ typedef enum {
   OP_GREATER_OR_EQUAL,
   OP_EQUALS,
   OP_NOT_EQUALS,
-  OP_NEGATE //unary minus
+  OP_NEGATE, //unary minus
+  OP_LOGICAL_NOT,
+  OP_LOGICAL_OR,
+  OP_LOGICAL_AND,
+  OP_COUNT //exists solely to get the amount of operations, remove this if the enum is ever changed to no longer have consecutive values
 } Operation_t;
+
+typedef enum {
+  PTE_EMPTY,
+  PTE_LESSER,
+  PTE_GREATER,
+  PTE_EQUAL,
+  PTE_SUCCESS
+} Precedence_Table_Element_t;
 
 typedef struct {
   int value_int;
@@ -40,13 +54,36 @@ typedef struct Node {
   struct Node** children;
 } Node_t;
 
+//Precedence table implementation, consult the theoretical version for the row and column labels
+//The contents of this variable were filled using AI, consult the bottom of the file for details
+static const Precedence_Table_Element_t precedence_table[OP_COUNT+EXTRA_ROWS_COLS_PT][OP_COUNT+EXTRA_ROWS_COLS_PT] = {
+  {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER}, 
+  {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER}, 
+  {PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER}, 
+  {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER}, 
+  {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER}, 
+  {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER}, 
+  {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER}, 
+  {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER}, 
+  {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER}, 
+  {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER}, 
+  {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER}, 
+  {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER}, 
+  {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER}, 
+  {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER}, 
+  {PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_EMPTY, PTE_EMPTY, PTE_GREATER, PTE_GREATER}, 
+  {PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_EQUAL, PTE_EMPTY}, 
+  {PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_EMPTY, PTE_EMPTY, PTE_GREATER, PTE_GREATER}, 
+  {PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_EMPTY, PTE_SUCCESS} 
+};
+
 /**
  * @brief Initializes a new AST node and allocates memory for its children
  * 
  * @param node pointer to the node to be initialized
  * @param node_type the type of the node
  * @param value a structure containing the desired values
- * @param operation if the node type is operation, the operation value gets set to this, otherwise the parameter is ignored and the value is set to NULL
+ * @param operation if the node type is operation, the operation value gets set to this, otherwise the parameter is ignored and the value is set to -1
  * @param child_count the amount of children the node should have
  * @returns true on success, false on failure
  */
@@ -68,3 +105,37 @@ void node_free(Node_t* node);
 bool is_operation_valid(Operation_t operation);
 
 #endif
+
+/**
+ * @brief AI usage notice: The contents of precedence_table were filled using AI based on the precedence table made by hand in Excel.
+ * Model used: Claude Sonnet 5.5
+ * Prompt used:
+ * "Fill the static variable at the bottom of this message with values corresponding to the ones in the same cell in the attached spreadsheet. Ignore the row and column labels. Do not make any changes to the variable's definition, only fill its contents. 
+ *  The following format describes how the values correspond (enum value - spreadsheet value):
+ *  PTE_EMPTY - empty cell
+ *  PTE_LESSER - <
+ *  PTE_GREATER - >
+ *  PTE_EQUAL - =
+ *  PTE_SUCCESS - Úspěch analýzy
+ *
+ *  static const Precedence_Table_Element_t precedence_table[OP_COUNT+EXTRA_ROWS_COLS_PT][OP_COUNT+EXTRA_ROWS_COLS_PT] = {
+ *    {}, 
+ *    {}, 
+ *    {}, 
+ *    {}, 
+ *    {}, 
+ *    {}, 
+ *    {}, 
+ *    {}, 
+ *    {}, 
+ *    {}, 
+ *    {}, 
+ *    {}, 
+ *    {}, 
+ *    {}, 
+ *    {}, 
+ *    {}, 
+ *    {}, 
+ *    {} 
+ *  };"
+*/

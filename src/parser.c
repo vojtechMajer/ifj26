@@ -12,26 +12,19 @@
 bool is_operation_valid(Operation_t operation) {
   switch (operation) {
     case OP_ADD:
-      return true;
     case OP_SUBTRACT:
-      return true;
     case OP_MULTIPLY:
-      return true;
     case OP_DIVIDE:
-      return true;
     case OP_LESSER:
-      return true;
     case OP_GREATER:
-      return true;
     case OP_LESSER_OR_EQUAL:
-      return true;
     case OP_GREATER_OR_EQUAL:
-      return true;
     case OP_EQUALS:
-      return true;
     case OP_NOT_EQUALS:
-      return true;
     case OP_NEGATE:
+    case OP_LOGICAL_NOT:
+    case OP_LOGICAL_OR:
+    case OP_LOGICAL_AND:
       return true;
     default:
       return false;
