@@ -178,6 +178,7 @@ Token_t token_create(State_t state, Data_buff_t *data_buff, bool read_new_line, 
   }
 
   case STATE_DOUBLE_SUFFIX_F:
+  case STATE_DOUBLE_EXPONENT_F:
   case STATE_DOUBLE_F: {
     token.type = DOUBLE_TOKEN;
     token.data.real = atof(data_buff->data);

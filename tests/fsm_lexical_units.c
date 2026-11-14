@@ -54,9 +54,9 @@ TEST test_doubles(void) {
     ASSERT_EQ(STATE_DOUBLE_F, evaluate_string("123.45"));
     ASSERT_EQ(STATE_DOUBLE_F, evaluate_string("0."));
     ASSERT_EQ(STATE_DOUBLE_F, evaluate_string(".5"));
-    ASSERT_EQ(STATE_DOUBLE_F, evaluate_string("1e10"));
-    ASSERT_EQ(STATE_DOUBLE_F, evaluate_string("1E+10"));
-    ASSERT_EQ(STATE_DOUBLE_F, evaluate_string("1e-5"));
+    ASSERT_EQ(STATE_DOUBLE_EXPONENT_F, evaluate_string("1e10"));
+    ASSERT_EQ(STATE_DOUBLE_EXPONENT_F, evaluate_string("1E+10"));
+    ASSERT_EQ(STATE_DOUBLE_EXPONENT_F, evaluate_string("1e-5"));
     ASSERT_EQ(STATE_DOUBLE_SUFFIX_F, evaluate_string("123.45D"));
     ASSERT_EQ(STATE_DOUBLE_SUFFIX_F, evaluate_string(".5d"));
     ASSERT_EQ(STATE_DOUBLE_SUFFIX_F, evaluate_string("1e-5d"));

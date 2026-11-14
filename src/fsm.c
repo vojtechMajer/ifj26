@@ -114,7 +114,7 @@ State_t fsm_step(State_t curr_state, char symbol, int* num_comment_starts) {
     if (symbol == '*')
     {
       (*num_comment_starts)++;
-      return STATE_BLOCK_COMMENT_0;
+      return STATE_BLOCK_COMMENT_0; 
     }
     return STATE_ERROR;
 
@@ -223,13 +223,30 @@ State_t fsm_step(State_t curr_state, char symbol, int* num_comment_starts) {
     if (symbol == '+' || symbol == '-')
       return STATE_DOUBLE_UNFINISHED_EXPONTENT_SIGN;
     if (isdigit(symbol))
-      return STATE_DOUBLE_F;
+      return STATE_DOUBLE_EXPONENT_F;
     return STATE_ERROR;
 
   case STATE_DOUBLE_UNFINISHED_EXPONTENT_SIGN:
     if (isdigit(symbol))
-      return STATE_DOUBLE_F;
+      return STATE_DOUBLE_EXPONENT_F;
     return STATE_ERROR;
+
+  case STATE_DOUBLE_EXPONENT_F:
+    if (isdigit(symbol))
+      return STATE_DOUBLE_EXPONENT_F;
+    if (tolower(symbol) == 'd')
+      return STATE_DOUBLE_SUFFIX_F;
+    if (symbol == '_')
+      return STATE_DOUBLE_EXPONENT_UNFINISHED_UNDERSCORE;
+    return STATE_ERROR;
+
+  case STATE_DOUBLE_EXPONENT_UNFINISHED_UNDERSCORE:
+    if (symbol == '_')
+      return STATE_DOUBLE_EXPONENT_UNFINISHED_UNDERSCORE;
+    if (isdigit(symbol))
+      return STATE_DOUBLE_EXPONENT_F;
+    return STATE_ERROR;
+
 
   case STATE_DOUBLE_F:
     if (isdigit(symbol))
