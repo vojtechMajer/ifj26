@@ -2,7 +2,7 @@
  * @file scanner.c
  * @author Vojtěch Majer
  * @brief scanner
- * 
+ *
  */
 
 #include "scanner.h"
@@ -24,30 +24,28 @@ Token_t get_token(FILE *in, Data_buff_t *data_buff) {
 
   // skip white spaces between tokens
   while ((read_symbol = getc(in)) != EOF && isspace(read_symbol)) {
-    if (read_symbol == '\n')
-    {
+    if (read_symbol == '\n') {
       indentation = 0;
       previous_new_line = true;
     }
-    if (read_symbol == ' ' && previous_new_line == true)
-    {
+    if (read_symbol == ' ' && previous_new_line == true) {
       indentation++;
     }
   }
-  
+
   previous_new_line = false;
 
   ungetc(read_symbol, in); // return read non space character to stdin
 
   int num_comment_nesting = 0;
   while ((read_symbol = getc(in)) != EOF) {
-    State_t next_state = fsm_step(curr_state, read_symbol, &num_comment_nesting);
+    State_t next_state =
+        fsm_step(curr_state, read_symbol, &num_comment_nesting);
 
     if (read_symbol == '\n')
       new_line_read = true;
 
-    if(data_buff_should_add(curr_state, read_symbol))
-    {
+    if (data_buff_should_add(curr_state, read_symbol)) {
       if (data_buff_add_char(data_buff, read_symbol) == -1)
         return (Token_t){MEMORY_ERROR};
     }
@@ -55,10 +53,11 @@ Token_t get_token(FILE *in, Data_buff_t *data_buff) {
     if (next_state == STATE_ERROR) {
       ungetc(read_symbol, in);
 
-      if(data_buff_should_add(curr_state, read_symbol))
+      if (data_buff_should_add(curr_state, read_symbol))
         data_buff->size--; // unget symbol from data_buff
 
-      Token_t token = token_create(curr_state, data_buff, new_line_read, indentation);
+      Token_t token =
+          token_create(curr_state, data_buff, new_line_read, indentation);
       data_buff->size = 0; // reset current lenght to zero, for future use
 
       if (is_state_final(curr_state))
@@ -70,32 +69,30 @@ Token_t get_token(FILE *in, Data_buff_t *data_buff) {
   }
 
   if (is_state_final(curr_state)) {
-    Token_t token = token_create(curr_state, data_buff, new_line_read, indentation);
+    Token_t token =
+        token_create(curr_state, data_buff, new_line_read, indentation);
     return token;
   } else
     return (Token_t){.type = INVALID_TOKEN};
 }
 
-bool valid_import(FILE *in, Data_buff_t *data_buff)
-{
+bool valid_import(FILE *in, Data_buff_t *data_buff) {
   Token_t token;
-  while ((token = get_token(in, data_buff)).type == COMMENT_NEW_LINE_TOKEN || token.type == COMMENT_SPACE_TOKEN)
-  {
+  while ((token = get_token(in, data_buff)).type == COMMENT_NEW_LINE_TOKEN ||
+         token.type == COMMENT_SPACE_TOKEN) {
   }
 
-  if (token.type == IDENTIFIER_TOKEN && token.data.string.data != NULL)
-  {
+  if (token.type == IDENTIFIER_TOKEN && token.data.string.data != NULL) {
     if (strcmp("import", token.data.string.data) != 0)
       return false;
-  }else 
+  } else
     return false;
-  
+
   token = get_token(in, data_buff);
-  if (token.type == IDENTIFIER_TOKEN && token.data.string.data != NULL)
-  {
+  if (token.type == IDENTIFIER_TOKEN && token.data.string.data != NULL) {
     if (strcmp("ifj26", token.data.string.data) != 0)
       return false;
-  }else 
+  } else
     return false;
 
   token = get_token(in, data_buff);
@@ -104,10 +101,9 @@ bool valid_import(FILE *in, Data_buff_t *data_buff)
   token = get_token(in, data_buff);
   if (token.type != ASTERISK_TOKEN)
     return false;
-  
+
   return true;
 }
-
 
 Data_buff_t data_buff_init(int capacity) {
   Data_buff_t data_buff;
@@ -124,10 +120,15 @@ void data_buff_free(Data_buff_t *data_buff) {
 
 int data_buff_add_char(Data_buff_t *data_buff, char ch) {
   if (data_buff->size == data_buff->capacity) {
-    data_buff->data =
+
+    void *temp =
         realloc(data_buff->data, data_buff->capacity * INFLATE_MULTIPLIER);
-    if (data_buff->data == NULL)
+    if (temp == NULL) {
       return -1;
+    }
+
+    data_buff->data = temp;
+    data_buff->capacity = data_buff->capacity * INFLATE_MULTIPLIER;
   }
 
   data_buff->data[data_buff->size] = ch;
@@ -135,16 +136,15 @@ int data_buff_add_char(Data_buff_t *data_buff, char ch) {
   return 0;
 }
 
-bool data_buff_should_add(State_t curr_state, char read_symbol)
-{
+bool data_buff_should_add(State_t curr_state, char read_symbol) {
   return (!((curr_state != STATE_IDENTIFIER_F && read_symbol == '_') ||
-            read_symbol == '"'||
+            read_symbol == '"' ||
             (curr_state >= STATE_BLOCK_COMMENT_0 &&
              curr_state <= STATE_LINE_COMMENT_F)));
 }
 
-
-Token_t token_create(State_t state, Data_buff_t *data_buff, bool read_new_line, unsigned int indentation) {
+Token_t token_create(State_t state, Data_buff_t *data_buff, bool read_new_line,
+                     unsigned int indentation) {
   Token_t token;
   token.type = state;
   token.indentation = indentation;
@@ -201,7 +201,8 @@ Token_t token_create(State_t state, Data_buff_t *data_buff, bool read_new_line, 
   }
 
   default: /*Tokens without value*/
-    return (Token_t){.type = state, .data = {.integer = -1}, .indentation = indentation};
+    return (Token_t){
+        .type = state, .data = {.integer = -1}, .indentation = indentation};
   }
   return (Token_t){.type = -1};
 }
@@ -210,4 +211,3 @@ void token_free(Token_t token) {
   if (token.data.string.data != NULL)
     free(token.data.string.data);
 }
-

@@ -395,13 +395,12 @@ char built_in_functions_init(sym_table_t *tab) {
   return 1;
 }
 
-unsigned int sym_get_identifier(sym_table_t *tab, unsigned int key ,const char *identifier)
-{
-  if (is_key_valid(tab,key)&& identifier != NULL && tab->first_elem[key]->identifier !=NULL)
-  {
-    if (strcmp(identifier,tab->first_elem[key]->identifier)==0)
-    return 1;
+unsigned int sym_get_identifier(sym_table_t *tab, unsigned int key,
+                                const char *identifier) {
+  if (is_key_valid(tab, key) && identifier != NULL &&
+      tab->first_elem[key]->identifier != NULL) {
+    if (strcmp(identifier, tab->first_elem[key]->identifier) == 0)
+      return 1;
   }
   return 0;
-
 }

@@ -2,7 +2,7 @@
  * @file fsm.c
  * @author Vojtěch Majer
  * @brief final state machine for lexical unit analysis
- * 
+ *
  */
 
 #include "fsm.h"
@@ -26,7 +26,7 @@ int is_state_final(State_t state) { return (state > MARK_STATES_FINAL); }
  * Line string literal..|x|.........|x|
  *
  */
-State_t fsm_step(State_t curr_state, char symbol, int* num_comment_starts) {
+State_t fsm_step(State_t curr_state, char symbol, int *num_comment_starts) {
 
   switch (curr_state) {
   case STATE_START:
@@ -111,32 +111,27 @@ State_t fsm_step(State_t curr_state, char symbol, int* num_comment_starts) {
   case STATE_DIVISION_F:
     if (symbol == '/')
       return STATE_LINE_COMMENT_0_F;
-    if (symbol == '*')
-    {
+    if (symbol == '*') {
       (*num_comment_starts)++;
-      return STATE_BLOCK_COMMENT_0; 
+      return STATE_BLOCK_COMMENT_0;
     }
     return STATE_ERROR;
 
-  case STATE_BLOCK_COMMENT_0:
-  {
+  case STATE_BLOCK_COMMENT_0: {
     if (symbol == '/')
       return STATE_BLOCK_COMMENT_NESTED;
     if (symbol != '*')
       return STATE_BLOCK_COMMENT_0;
-    if (symbol == '*')
-    {
+    if (symbol == '*') {
       return STATE_BLOCK_COMMENT_1;
     }
     return STATE_ERROR;
   }
 
-  case STATE_BLOCK_COMMENT_NESTED:
-  {
+  case STATE_BLOCK_COMMENT_NESTED: {
     if (symbol != '*')
       return STATE_BLOCK_COMMENT_0;
-    if (symbol == '*')
-    {
+    if (symbol == '*') {
       (*num_comment_starts)++;
       return STATE_BLOCK_COMMENT_1;
     }
@@ -148,13 +143,12 @@ State_t fsm_step(State_t curr_state, char symbol, int* num_comment_starts) {
       return STATE_BLOCK_COMMENT_0;
     if (symbol == '*')
       return STATE_BLOCK_COMMENT_1;
-    if (symbol == '/')
-    {
+    if (symbol == '/') {
       (*num_comment_starts)--;
 
       if ((*num_comment_starts) == 0)
         return STATE_BLOCK_COMMENT_F;
-      else 
+      else
         return STATE_BLOCK_COMMENT_0;
     }
     return STATE_ERROR;
@@ -246,7 +240,6 @@ State_t fsm_step(State_t curr_state, char symbol, int* num_comment_starts) {
     if (isdigit(symbol))
       return STATE_DOUBLE_EXPONENT_F;
     return STATE_ERROR;
-
 
   case STATE_DOUBLE_F:
     if (isdigit(symbol))

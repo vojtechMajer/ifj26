@@ -4,7 +4,7 @@
 #define DATA_BUFF_BASE_CAP 8
 
 int main(void) {
-  
+
   Token_t res;
   Data_buff_t data_buff = data_buff_init(DATA_BUFF_BASE_CAP);
 
@@ -31,7 +31,7 @@ int main(void) {
   }
 
   data_buff_free(&data_buff);
-  //printf("%d\n", res.type);
+  // printf("%d\n", res.type);
 
   return 0;
 }
