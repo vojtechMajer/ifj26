@@ -231,6 +231,24 @@ void gen_instr(FILE *out, Instr *ins)
     }
 }
 
+ static void gen_builtins(FILE *out)
+ {
+    fprintf(out, "LABEL $print\n");
+    fprintf(out, "CREATEFRAME\nPUSHFRAME\n");
+    fprintf(out, "DEFVAR LF@v\n");
+    fprintf(out, "DEFVAR LF@t\n");
+    fprintf(out, "POPS LF@v\n");
+    fprintf(out, "TYPE LF@t LF@v\n");
+    fprintf(out, "JUMPIFEQ $print$unit LF@t string@nil\n");
+    fprintf(out, "WRITE LF@v\n");
+    fprintf(out, "JUMP $print$end\n");
+    fprintf(out, "LABEL $print$unit\n");
+    fprintf(out, "WRITE string@()\n");
+    fprintf(out, "LABEL $print$end\n");
+    fprintf(out, "MOVE GF@%%ret nil@nil\n");
+    fprintf(out, "POPFRAME\nRETURN\n");
+ }
+
 void gen_func(FILE *out, IrFunc *f)
 {
     fprintf(out, "LABEL %s\n", f->name);
@@ -264,7 +282,6 @@ void gen_func(FILE *out, IrFunc *f)
         fprintf(out, "MOVE GF@%%ret nil@nil\n");
         fprintf(out, "POPFRAME\nRETURN\n");
     }
-   
 }
 
 void gen_program(FILE *out, IrProgram *p, char *main_name)
@@ -278,4 +295,6 @@ void gen_program(FILE *out, IrProgram *p, char *main_name)
     {
         gen_func(out, p->funcs[i]);
     }
+
+    gen_builtins(out);
 }

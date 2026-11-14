@@ -478,6 +478,22 @@ static void tests_program(void)
           "ADD LF@$t1 LF@a$1 LF@b$1\n"
           "MOVE GF@%ret LF@$t1\n"
           "POPFRAME\n"
+          "RETURN\n"
+          "LABEL $print\n"
+          "CREATEFRAME\n"
+          "PUSHFRAME\n"
+          "DEFVAR LF@v\n"
+          "DEFVAR LF@t\n"
+          "POPS LF@v\n"
+          "TYPE LF@t LF@v\n"
+          "JUMPIFEQ $print$unit LF@t string@nil\n"
+          "WRITE LF@v\n"
+          "JUMP $print$end\n"
+          "LABEL $print$unit\n"
+          "WRITE string@()\n"
+          "LABEL $print$end\n"
+          "MOVE GF@%ret nil@nil\n"
+          "POPFRAME\n"
           "RETURN\n");
 }
 
