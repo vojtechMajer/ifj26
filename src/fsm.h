@@ -9,7 +9,6 @@ typedef enum {
   STATE_DOUBLE_UNFINISHED_UNDERSCORE,
   STATE_DOUBLE_UNFINISHED_EXPONTENT,
   STATE_DOUBLE_UNFINISHED_EXPONTENT_SIGN,
-  STATE_DOUBLE_MISSING_DECIMAL_PART,
   STATE_NOT_EQUAL_UNFINISHED,
   STATE_LINE_STRING_0,
   STATE_LINE_STRING_1,
@@ -17,6 +16,7 @@ typedef enum {
   STATE_MULTI_LINE_STRING_1,
   STATE_MULTI_LINE_STRING_2,
   STATE_BLOCK_COMMENT_0,
+  STATE_BLOCK_COMMENT_NESTED,
   STATE_BLOCK_COMMENT_1,
 
   MARK_STATES_FINAL,
@@ -28,6 +28,8 @@ typedef enum {
   STATE_INTEGER_F,
   STATE_IDENTIFIER_F,
   STATE_DOUBLE_F,
+  STATE_DOUBLE_EXPONENT_F,
+  STATE_DOUBLE_EXPONENT_UNFINISHED_UNDERSCORE,
   STATE_DOUBLE_SUFFIX_F,
   STATE_UNIT_F,
   STATE_UNIT_UNFINISHED_F, // Opening Brace
@@ -45,7 +47,11 @@ typedef enum {
   STATE_COLON_F,
   STATE_CLOSING_BRACE_F,
   STATE_COMMA_F,
-  STATE_SEMICOLON
+  STATE_SEMICOLON_F,
+  STATE_DOT_F,
+  STATE_ASTERISK_F,
+  STATE_DOUBLE_MISSING_DECIMAL_PART_DOT_F,
+
 } State_t;
 
 
@@ -55,9 +61,10 @@ typedef enum {
  * states marked with _F are valid others are not
  * @param curr_state 
  * @param symbol next symbol to process
+ * @param num_comment_indents stack of / * push \* / pop * /
  * @return State next step of automat
  */
-State_t fsm_step(State_t curr_state, char symbol);
+State_t fsm_step(State_t curr_state, char symbol, int* num_comment_starts);
 
 /**
  * @brief Determins whether state is final or not

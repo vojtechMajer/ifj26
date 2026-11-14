@@ -11,8 +11,9 @@
 
 static State_t evaluate_string(const char *str) {
     State_t curr = STATE_START;
+    int stack = 0;
     for (int i = 0; str[i] != '\0'; i++) {
-        curr = fsm_step(curr, str[i]);
+        curr = fsm_step(curr, str[i], &stack);
         if (curr == STATE_ERROR) break;
     }
     return curr;
@@ -53,9 +54,9 @@ TEST test_doubles(void) {
     ASSERT_EQ(STATE_DOUBLE_F, evaluate_string("123.45"));
     ASSERT_EQ(STATE_DOUBLE_F, evaluate_string("0."));
     ASSERT_EQ(STATE_DOUBLE_F, evaluate_string(".5"));
-    ASSERT_EQ(STATE_DOUBLE_F, evaluate_string("1e10"));
-    ASSERT_EQ(STATE_DOUBLE_F, evaluate_string("1E+10"));
-    ASSERT_EQ(STATE_DOUBLE_F, evaluate_string("1e-5"));
+    ASSERT_EQ(STATE_DOUBLE_EXPONENT_F, evaluate_string("1e10"));
+    ASSERT_EQ(STATE_DOUBLE_EXPONENT_F, evaluate_string("1E+10"));
+    ASSERT_EQ(STATE_DOUBLE_EXPONENT_F, evaluate_string("1e-5"));
     ASSERT_EQ(STATE_DOUBLE_SUFFIX_F, evaluate_string("123.45D"));
     ASSERT_EQ(STATE_DOUBLE_SUFFIX_F, evaluate_string(".5d"));
     ASSERT_EQ(STATE_DOUBLE_SUFFIX_F, evaluate_string("1e-5d"));
@@ -105,8 +106,11 @@ TEST test_comments(void) {
     State_t s_exp = evaluate_string("/ /    \n");
     ASSERT(!is_state_final(s_exp));
 
-    ASSERT_EQ(STATE_BLOCK_COMMENT_F, evaluate_string("/* asd */"));
+    ASSERT_EQ(STATE_BLOCK_COMMENT_F, evaluate_string("/* /* */ */"));
+    ASSERT_EQ(STATE_BLOCK_COMMENT_F, evaluate_string("/* /* /*asd*/ */ /*asd*/ */"));
+
     ASSERT_EQ(STATE_BLOCK_COMMENT_F, evaluate_string("/* ******/"));
+    ASSERT_EQ(STATE_BLOCK_COMMENT_F, evaluate_string("/* asd */"));
     ASSERT_EQ(STATE_BLOCK_COMMENT_F, evaluate_string("/*\n asd\t*/"));
 
     s_exp = evaluate_string("/** /");
@@ -169,7 +173,7 @@ TEST test_fsm_edge_cases(void) {
     ASSERT(!is_state_final(bad_int));
 
     /* Multiple starting dots */
-    ASSERT_EQ(STATE_ERROR, evaluate_string("..5"));
+    ASSERT_EQ(STATE_ERROR, evaluate_string("..5"));    
 
     PASS();
 }

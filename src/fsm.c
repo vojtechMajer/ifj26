@@ -2,7 +2,7 @@
  * @file fsm.c
  * @author Vojtěch Majer
  * @brief final state machine for lexical unit analysis
- * 
+ *
  */
 
 #include "fsm.h"
@@ -26,7 +26,8 @@ int is_state_final(State_t state) { return (state > MARK_STATES_FINAL); }
  * Line string literal..|x|.........|x|
  *
  */
-State_t fsm_step(State_t curr_state, char symbol) {
+State_t fsm_step(State_t curr_state, char symbol, int *num_comment_starts) {
+
   switch (curr_state) {
   case STATE_START:
     if (isalpha(symbol) || symbol == '@')
@@ -34,7 +35,7 @@ State_t fsm_step(State_t curr_state, char symbol) {
     if (symbol == ':')
       return STATE_COLON_F;
     if (symbol == ';')
-      return STATE_SEMICOLON;
+      return STATE_SEMICOLON_F;
     if (symbol == ')')
       return STATE_CLOSING_BRACE_F;
     if (symbol == ',')
@@ -45,7 +46,7 @@ State_t fsm_step(State_t curr_state, char symbol) {
     if (isdigit(symbol))
       return STATE_INTEGER_F;
     if (symbol == '.')
-      return STATE_DOUBLE_MISSING_DECIMAL_PART;
+      return STATE_DOUBLE_MISSING_DECIMAL_PART_DOT_F;
     if (symbol == '(')
       return STATE_UNIT_UNFINISHED_F;
 
@@ -110,24 +111,46 @@ State_t fsm_step(State_t curr_state, char symbol) {
   case STATE_DIVISION_F:
     if (symbol == '/')
       return STATE_LINE_COMMENT_0_F;
-    if (symbol == '*')
+    if (symbol == '*') {
+      (*num_comment_starts)++;
       return STATE_BLOCK_COMMENT_0;
+    }
     return STATE_ERROR;
 
-  case STATE_BLOCK_COMMENT_0:
+  case STATE_BLOCK_COMMENT_0: {
+    if (symbol == '/')
+      return STATE_BLOCK_COMMENT_NESTED;
     if (symbol != '*')
       return STATE_BLOCK_COMMENT_0;
-    if (symbol == '*')
+    if (symbol == '*') {
       return STATE_BLOCK_COMMENT_1;
+    }
     return STATE_ERROR;
+  }
+
+  case STATE_BLOCK_COMMENT_NESTED: {
+    if (symbol != '*')
+      return STATE_BLOCK_COMMENT_0;
+    if (symbol == '*') {
+      (*num_comment_starts)++;
+      return STATE_BLOCK_COMMENT_1;
+    }
+    return STATE_ERROR;
+  }
 
   case STATE_BLOCK_COMMENT_1:
     if (symbol != '*' && symbol != '/')
       return STATE_BLOCK_COMMENT_0;
     if (symbol == '*')
       return STATE_BLOCK_COMMENT_1;
-    if (symbol == '/')
-      return STATE_BLOCK_COMMENT_F;
+    if (symbol == '/') {
+      (*num_comment_starts)--;
+
+      if ((*num_comment_starts) == 0)
+        return STATE_BLOCK_COMMENT_F;
+      else
+        return STATE_BLOCK_COMMENT_0;
+    }
     return STATE_ERROR;
 
   case STATE_LINE_COMMENT_0_F:
@@ -194,12 +217,28 @@ State_t fsm_step(State_t curr_state, char symbol) {
     if (symbol == '+' || symbol == '-')
       return STATE_DOUBLE_UNFINISHED_EXPONTENT_SIGN;
     if (isdigit(symbol))
-      return STATE_DOUBLE_F;
+      return STATE_DOUBLE_EXPONENT_F;
     return STATE_ERROR;
 
   case STATE_DOUBLE_UNFINISHED_EXPONTENT_SIGN:
     if (isdigit(symbol))
-      return STATE_DOUBLE_F;
+      return STATE_DOUBLE_EXPONENT_F;
+    return STATE_ERROR;
+
+  case STATE_DOUBLE_EXPONENT_F:
+    if (isdigit(symbol))
+      return STATE_DOUBLE_EXPONENT_F;
+    if (tolower(symbol) == 'd')
+      return STATE_DOUBLE_SUFFIX_F;
+    if (symbol == '_')
+      return STATE_DOUBLE_EXPONENT_UNFINISHED_UNDERSCORE;
+    return STATE_ERROR;
+
+  case STATE_DOUBLE_EXPONENT_UNFINISHED_UNDERSCORE:
+    if (symbol == '_')
+      return STATE_DOUBLE_EXPONENT_UNFINISHED_UNDERSCORE;
+    if (isdigit(symbol))
+      return STATE_DOUBLE_EXPONENT_F;
     return STATE_ERROR;
 
   case STATE_DOUBLE_F:
@@ -223,7 +262,7 @@ State_t fsm_step(State_t curr_state, char symbol) {
       return STATE_DOUBLE_UNFINISHED_UNDERSCORE;
     return STATE_ERROR;
 
-  case STATE_DOUBLE_MISSING_DECIMAL_PART:
+  case STATE_DOUBLE_MISSING_DECIMAL_PART_DOT_F:
     if (isdigit(symbol))
       return STATE_DOUBLE_F;
     return STATE_ERROR;

@@ -98,6 +98,7 @@ char sym_set_constant(sym_table_t *tab, unsigned int key, char value);
  * @param value - set 1 if initilized, 0 if not
  * @return returns 1 if successful, else returns 0
  */
+
 char sym_set_initilized(sym_table_t *tab, unsigned int key, char value);
 /**
  * @brief checks if sym is already initilized
@@ -153,4 +154,14 @@ char sym_table_free(sym_table_t *tab);
  * @return 1 if successfull, 0 if not  
  */
 char built_in_functions_init(sym_table_t *tab);
+
+/**
+ * @brief checks if symbol has the same name
+ * @param tab - pointer to the table
+ * @param key - key to check
+ * @param identifier - string to look up
+ * @return returns 1 if it does
+ */
+unsigned int sym_get_identifier(sym_table_t *tab, unsigned int key ,const char *identifier);
+
 #endif

@@ -20,15 +20,15 @@ TEST test_get_token_integers(void) {
 
     Token_t res = get_token(f, &data_buff);
     ASSERT_EQ(10, res.data.integer);
-    ASSERT_EQ(INTEGER, res.type);
+    ASSERT_EQ(INTEGER_TOKEN, res.type);
     
     res = get_token(f, &data_buff);
     ASSERT_EQ(10000, res.data.integer);
-    ASSERT_EQ(INTEGER, res.type);
+    ASSERT_EQ(INTEGER_TOKEN, res.type);
 
     res = get_token(f, &data_buff);
     ASSERT_EQ(0, res.data.integer);
-    ASSERT_EQ(INTEGER, res.type);
+    ASSERT_EQ(INTEGER_TOKEN, res.type);
     
     
     fclose(f);
@@ -44,15 +44,15 @@ TEST test_get_token_doubles(void) {
 
     Token_t res = get_token(f, &data_buff);
     ASSERT_EQ(67.42, res.data.real);
-    ASSERT_EQ(DOUBLE, res.type);
+    ASSERT_EQ(DOUBLE_TOKEN, res.type);
     
     res = get_token(f, &data_buff);
     ASSERT_EQ(0.0, res.data.real);
-    ASSERT_EQ(DOUBLE, res.type);
+    ASSERT_EQ(DOUBLE_TOKEN, res.type);
 
     res = get_token(f, &data_buff);
     ASSERT_EQ(10e-30, res.data.real);
-    ASSERT_EQ(DOUBLE, res.type);
+    ASSERT_EQ(DOUBLE_TOKEN, res.type);
     
     fclose(f);
     PASS();
@@ -68,12 +68,12 @@ TEST test_get_token_string(void) {
     Token_t res = get_token(f, &data_buff);
     ASSERT_EQ( strcmp("nemam rad ifj", res.data.string.data), 0);
     ASSERT_EQ(13, res.data.string.len);
-    ASSERT_EQ(STRING, res.type);
+    ASSERT_EQ(STRING_TOKEN, res.type);
 
     res = get_token(f, &data_buff);
     ASSERT_EQ( strcmp("multi\nline\tstring", res.data.string.data), 0);
     ASSERT_EQ(17, res.data.string.len);
-    ASSERT_EQ(STRING, res.type);
+    ASSERT_EQ(STRING_TOKEN, res.type);
     
     fclose(f);
     PASS();
@@ -87,13 +87,13 @@ TEST test_get_token_comment(void) {
     Data_buff_t data_buff = data_buff_init(DATA_BUFF_BASE_CAP);
 
     Token_t res = get_token(f, &data_buff);
-    ASSERT_EQ(NEW_LINE_TOKEN, res.type);
+    ASSERT_EQ(COMMENT_NEW_LINE_TOKEN, res.type);
 
     res = get_token(f, &data_buff);
-    ASSERT_EQ(SPACE_TOKEN, res.type);
+    ASSERT_EQ(COMMENT_SPACE_TOKEN, res.type);
 
     res = get_token(f, &data_buff);
-    ASSERT_EQ(NEW_LINE_TOKEN, res.type);
+    ASSERT_EQ(COMMENT_NEW_LINE_TOKEN, res.type);
     
     fclose(f);
     PASS();
