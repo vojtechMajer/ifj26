@@ -149,45 +149,65 @@ void gen_instr(FILE *out, Instr *ins)
         case  I_ADD:
             emit3(out, "ADD", ins->dst, ins->a, ins->b);
             break;
+
         case  I_SUB:
             emit3(out, "SUB", ins->dst, ins->a, ins->b);
             break;
+
         case  I_MUL:
             emit3(out, "MUL", ins->dst, ins->a, ins->b);
             break;
+
         case  I_DIV:
             emit3(out, "DIV", ins->dst, ins->a, ins->b);
+            break;
+
+        case  I_IDIV:
+            emit3(out, "IDIV", ins->dst, ins->a, ins->b);
+            break;
+
+        case  I_CONCAT:
+            emit3(out, "CONCAT", ins->dst, ins->a, ins->b);
             break;
         //----------COMPARISONS-----------
         case  I_LT:
             emit3(out, "LT", ins->dst, ins->a, ins->b);
             break;
+
         case  I_GT:
             emit3(out, "GT", ins->dst, ins->a, ins->b);
             break;
+
         case  I_EQ:
             emit3(out, "EQ", ins->dst, ins->a, ins->b);
             break;
+
         case  I_LE:
             emit3(out, "GT", ins->dst, ins->a, ins->b);
             emit2(out, "NOT", ins->dst, ins->dst);
             break;
+
         case  I_GE:
             emit3(out, "LT", ins->dst, ins->a, ins->b);
             emit2(out, "NOT", ins->dst, ins->dst);
             break;
+
         case  I_NE:
             emit3(out, "EQ", ins->dst, ins->a, ins->b);
             emit2(out, "NOT", ins->dst, ins->dst);
             break;
-        case I_JUMPIFFALSE:
+
+        case  I_INT2FLOAT:
+            emit2(out, "INT2FLOAT", ins->dst, ins->a);
+            break;
+        
+        case  I_JUMPIFFALSE:
             fprintf(out, "JUMPIFEQ ");
             operand_print(out, ins->dst);
             fprintf(out, " ");
             operand_print(out, ins->a);
             fprintf(out, " bool@false\n");
             break;
-        
         case  I_NOT:
             emit2(out, "NOT", ins->dst, ins->a);
             break;
@@ -199,12 +219,12 @@ void gen_instr(FILE *out, Instr *ins)
             emit1(out, "JUMP", ins->dst);
             break;
         
-        case I_PUSH_ARG:
+        case  I_PUSH_ARG:
             fprintf(out, "PUSHS ");
             operand_print(out, ins->a);
             fprintf(out, "\n");
             break;
-        case I_CALL:
+        case  I_CALL:
             fprintf(out, "CALL ");
             operand_print(out, ins->a);
             fprintf(out, "\n");
@@ -215,7 +235,7 @@ void gen_instr(FILE *out, Instr *ins)
                 fprintf(out, " GF@%%ret\n");
             }
             break;
-        case I_RETURN:
+        case  I_RETURN:
             if (ins->a.kind != OPR_NONE)
             {
                 fprintf(out, "MOVE GF@%%ret ");

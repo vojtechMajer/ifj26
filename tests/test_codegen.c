@@ -200,7 +200,9 @@ static void tests_instructions(void)
     test_instr("SUB", I_SUB, t1, x, opr_int(1), "SUB LF@$t1 LF@x$1 int@1\n");
     test_instr("MUL", I_MUL, t1, x, opr_int(30), "MUL LF@$t1 LF@x$1 int@30\n");
     test_instr("DIV", I_DIV, t1, x, y, "DIV LF@$t1 LF@x$1 LF@y$1\n");
-
+    test_instr("IDIV", I_IDIV, t1, x, y, "IDIV LF@$t1 LF@x$1 LF@y$1\n");
+    test_instr("CONCAT", I_CONCAT, t1, x, y, "CONCAT LF@$t1 LF@x$1 LF@y$1\n");
+    
     test_instr("LT", I_LT, t1, x, y, "LT LF@$t1 LF@x$1 LF@y$1\n");
     test_instr("GT", I_GT, t1, x, y, "GT LF@$t1 LF@x$1 LF@y$1\n");
     test_instr("EQ", I_EQ, t1, x, y, "EQ LF@$t1 LF@x$1 LF@y$1\n");
@@ -214,6 +216,8 @@ static void tests_instructions(void)
                "EQ LF@$t1 LF@x$1 LF@y$1\n"
                "NOT LF@$t1 LF@$t1\n");
     test_instr("NOT", I_NOT, t1, opr_temp(2), n, "NOT LF@$t1 LF@$t2\n");
+
+    test_instr("INT2FLOAT", I_INT2FLOAT, t1, x, n, "INT2FLOAT LF@$t1 LF@x$1\n");
 
     test_instr("LABEL", I_LABEL, opr_label(4), n, n, "LABEL $L4\n");
     test_instr("JUMP", I_JUMP, opr_label(4), n, n, "JUMP $L4\n");

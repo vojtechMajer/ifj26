@@ -39,7 +39,9 @@ typedef struct {
 
 typedef enum {
     I_MOVE,                              // priradenie
-    I_ADD, I_SUB, I_MUL, I_DIV,          // operacie
+    I_ADD, I_SUB, I_MUL, I_DIV, I_IDIV,  // operacie
+    I_INT2FLOAT,                         // int->double
+    I_CONCAT,                            // string+string
     I_LT, I_GT, I_LE, I_GE, I_EQ, I_NE,  // less/greater than, less/greater equal than, equal/not equal
     I_NOT,                               // !a
     I_LABEL,                             // návěští
