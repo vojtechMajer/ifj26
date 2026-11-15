@@ -6,7 +6,7 @@
 #ifndef SYM_TABLE_H
 #define SYM_TABLE_H
 
-typedef enum { INT, STRING, DOUBLE, UNIT, KEYWORD, FAILED,BOOL,LIST,ANY } sym_type_t;
+typedef enum { INT, STRING, DOUBLE, UNIT, KEYWORD, FAILED,BOOL,ANY,UNSET } sym_type_t;
 
 typedef struct {
   char *identifier;
@@ -162,6 +162,6 @@ char built_in_functions_init(sym_table_t *tab);
  * @param identifier - string to look up
  * @return returns 1 if it does
  */
-unsigned int sym_get_identifier(sym_table_t *tab, unsigned int key ,const char *identifier);
+unsigned int sym_cmp_identifier(sym_table_t *tab, unsigned int key ,const char *identifier);
 
 #endif
