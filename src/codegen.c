@@ -39,7 +39,7 @@ static void emit3(FILE *out, char *name, Operand d, Operand a, Operand b)
     fprintf(out, "\n");
 }
 
-static bool is_builtin(const char *name)                       // pomocna funkcia na opr_func
+static bool is_builtin(const char *name)                       // pomocna funkcia na OPR_FUNC
 {
     static char *names[] = {"print", "readLine", "readInt", "readDouble", "toStr", "toInt", "strLength", "subStr", "ord", "chr"};
     for(int i = 0; i < (int)(sizeof(names) / sizeof(names[0])); i++)
@@ -49,7 +49,7 @@ static bool is_builtin(const char *name)                       // pomocna funkci
             return true;
         }
     }
-    
+
     return false;
 }
 
@@ -269,8 +269,8 @@ void gen_instr(FILE *out, Instr *ins)
     }
 }
 
- static void gen_builtins(FILE *out)
- {
+static void gen_builtins(FILE *out)
+{
     fprintf(out, "LABEL $print\n");
     fprintf(out, "CREATEFRAME\nPUSHFRAME\n");
     fprintf(out, "DEFVAR LF@v\n");
@@ -285,7 +285,51 @@ void gen_instr(FILE *out, Instr *ins)
     fprintf(out, "LABEL $print$end\n");
     fprintf(out, "MOVE GF@%%ret nil@nil\n");
     fprintf(out, "POPFRAME\nRETURN\n");
- }
+
+    
+    fprintf(out, "LABEL $readLine\n");
+    fprintf(out, "CREATEFRAME\n");
+    fprintf(out, "PUSHFRAME\n");
+    fprintf(out, "DEFVAR LF@s\n");
+    fprintf(out, "DEFVAR LF@t\n");
+    fprintf(out, "READ LF@s string\n");
+    fprintf(out, "TYPE LF@t LF@s\n");
+    fprintf(out, "JUMPIFNEQ $readLine$end LF@t string@nil\n");
+    fprintf(out, "MOVE LF@s string@\n");
+    fprintf(out, "LABEL $readLine$end\n");
+    fprintf(out, "MOVE GF@%%ret LF@s\n");
+    fprintf(out, "POPFRAME\n");
+    fprintf(out, "RETURN\n");
+
+    fprintf(out, "LABEL $readInt\n");
+    fprintf(out, "CREATEFRAME\n");
+    fprintf(out, "PUSHFRAME\n");
+    fprintf(out, "DEFVAR LF@i\n");
+    fprintf(out, "DEFVAR LF@t\n");
+    fprintf(out, "READ LF@i int\n");
+    fprintf(out, "TYPE LF@t LF@i\n");
+    fprintf(out, "JUMPIFNEQ $readInt$end LF@t string@nil\n");
+    fprintf(out, "MOVE LF@i int@0\n");
+    fprintf(out, "LABEL $readInt$end\n");
+    fprintf(out, "MOVE GF@%%ret LF@i\n");
+    fprintf(out, "POPFRAME\n");
+    fprintf(out, "RETURN\n");
+
+    fprintf(out, "LABEL $readDouble\n");
+    fprintf(out, "CREATEFRAME\n");
+    fprintf(out, "PUSHFRAME\n");
+    fprintf(out, "DEFVAR LF@f\n");
+    fprintf(out, "DEFVAR LF@t\n");
+    fprintf(out, "READ LF@f float\n");
+    fprintf(out, "TYPE LF@t LF@f\n");
+    fprintf(out, "JUMPIFNEQ $readDouble$end LF@t string@nil\n");
+    fprintf(out, "MOVE LF@f float@0x0p+0\n");
+    fprintf(out, "LABEL $readDouble$end\n");
+    fprintf(out, "MOVE GF@%%ret LF@f\n");
+    fprintf(out, "POPFRAME\n");
+    fprintf(out, "RETURN\n");
+
+}
 
 void gen_func(FILE *out, IrFunc *f)
 {
