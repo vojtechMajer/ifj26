@@ -5,9 +5,17 @@
  */
 
 #include "parser.h"
+#include "symtable.h"
 #include <stdbool.h>
 #include <stdlib.h>
+#include <string.h>
 #include <stdio.h>
+
+/** 
+ * @brief Macro for calling the advance token function while handling failure,
+ * only use inside functions where the parser and buffer are passed, be careful when using it in general
+ */
+#define ADVANCE_TOKEN if (!advance_token(parser, buff)) { return false; }
 
 bool is_operation_valid(Operation_t operation) {
   switch (operation) {
@@ -45,11 +53,11 @@ bool node_init(Node_t* node, Node_Type_t node_type, Node_Value_t value, Operatio
     if (is_operation_valid(operation)) {
       node->operation = operation;
     } else {
-      fprintf(stderr, "Attempted to assign invalid operation to AST node");
+      fprintf(stderr, "Attempted to assign invalid operation to AST node\n");
       return false;
     }
   } else {
-    node->operation = -1;
+    node->operation = OP_NONE;
   }
   
   if (child_count == 0) {
@@ -72,4 +80,193 @@ void node_free(Node_t* node) {
   }
   free(node->children);
   node->children = NULL;
+}
+
+bool init_parser(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table) {
+  if (parser == NULL || buff == NULL) {
+    return false;
+  }
+
+  parser->current_token.type = -1;
+  parser->next_token.type = -1;
+  parser->current_token.data.string.data = NULL;
+  parser->next_token.data.string.data = NULL;
+
+  parser->keyword_ids[21] = sym_lookup(sym_table, "def");
+  parser->keyword_ids[0] = sym_lookup(sym_table, "do");
+  parser->keyword_ids[1] = sym_lookup(sym_table, "Double");
+  parser->keyword_ids[2] = sym_lookup(sym_table, "else");
+  parser->keyword_ids[3] = sym_lookup(sym_table, "if");
+  parser->keyword_ids[4] = sym_lookup(sym_table, "import");
+  parser->keyword_ids[5] = sym_lookup(sym_table, "int");
+  parser->keyword_ids[6] = sym_lookup(sym_table, "return");
+  parser->keyword_ids[7] = sym_lookup(sym_table, "String");
+  parser->keyword_ids[8] = sym_lookup(sym_table, "then");
+  parser->keyword_ids[9] = sym_lookup(sym_table, "Unit");
+  parser->keyword_ids[10] = sym_lookup(sym_table, "val");
+  parser->keyword_ids[11] = sym_lookup(sym_table, "var");
+  parser->keyword_ids[12] = sym_lookup(sym_table, "while");
+  parser->keyword_ids[13] = sym_lookup(sym_table, "Boolean");
+  parser->keyword_ids[14] = sym_lookup(sym_table, "case");
+  parser->keyword_ids[15] = sym_lookup(sym_table, "class");
+  parser->keyword_ids[16] = sym_lookup(sym_table, "extension");
+  parser->keyword_ids[17] = sym_lookup(sym_table, "for");
+  parser->keyword_ids[18] = sym_lookup(sym_table, "List");
+  parser->keyword_ids[19] = sym_lookup(sym_table, "match");
+  parser->keyword_ids[20] = sym_lookup(sym_table, "type");
+
+  ADVANCE_TOKEN
+
+  return true;
+}
+
+bool request_token(Token_t* token_addr, Data_buff_t* buff) {
+  if (buff == NULL) {
+    return false;
+  }
+  
+  Token_t token;
+  do {
+    token = get_token(stdin, buff);
+  } while (token.type == COMMENT_NEW_LINE_TOKEN || token.type == COMMENT_SPACE_TOKEN);
+
+  if (token.type == INVALID_TOKEN || token.type == MEMORY_ERROR) {
+    fprintf(stderr, "Parser received invalid token\n");
+    return false;
+  }
+  *token_addr = token;
+  return true;
+}
+
+bool advance_token(Parser_t* parser, Data_buff_t* buff) {
+  if (parser == NULL || buff == NULL) {
+    return false;
+  }
+
+  if (parser->current_token.type == IDENTIFIER_TOKEN || parser->current_token.type == STRING_TOKEN) {
+    token_free(parser->current_token);
+  }
+
+  if (parser->next_token.type == -1) {
+    if (!request_token(&parser->next_token, buff)) { return false; }
+  }
+  parser->current_token = parser->next_token;
+  if (!request_token(&parser->next_token, buff)) { return false; }
+  return true;
+}
+
+bool parse_program_prologue(Parser_t* parser, sym_table_t* sym_table, Data_buff_t* buff) {
+  unsigned int import = parser->keyword_ids[4];
+  unsigned int token_id = sym_lookup(sym_table, parser->current_token.data.string.data);
+
+  if (parser->current_token.type != IDENTIFIER_TOKEN || parser->next_token.type != IDENTIFIER_TOKEN || 
+    token_id != import || strcmp(parser->next_token.data.string.data, "ifj26") != 0) {
+    return false;
+  }
+
+  ADVANCE_TOKEN
+  ADVANCE_TOKEN
+
+  if (parser->current_token.type != DOT_TOKEN || parser->next_token.type != ASTERISK_TOKEN) {
+    return false;
+  }
+
+  ADVANCE_TOKEN
+  ADVANCE_TOKEN
+
+  return true;
+}
+
+bool parse_program(Parser_t* parser, sym_table_t* sym_table) {
+  Node_t child;
+  Node_Value_t value;
+  Data_buff_t buff = data_buff_init(8);
+
+  if (!init_parser(parser, &buff, sym_table)) { return false; }
+
+  if (!parse_program_prologue(parser, sym_table, &buff)) { return false; }
+
+  if (!node_init(&child, NODE_BLOCK, value, -1, 2) || !parse_fun_list(parser, &child, &buff, sym_table)) {
+    return false;
+  }
+
+  node_free(&child);
+  data_buff_free(&buff);
+
+  return true;
+}
+bool parse_fun_list(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table) {
+  //TODO
+  (void)parser;
+  (void)node;
+  (void)buff;
+  (void)sym_table;
+  return true;
+}
+bool parse_fun_def(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table) {
+  if (!parse_fun_def_start(parser, node, buff, sym_table)) { return false; }
+
+  if (parser->current_token.type != IDENTIFIER_TOKEN) { return false; }
+  ADVANCE_TOKEN
+  /*if (parser->current_token->type != OPENING_BRACE_TOKEN)*/
+  ADVANCE_TOKEN
+
+  parse_fun_params(parser, node, buff, sym_table);
+
+  if (parser->current_token.type != CLOSING_BRACE_TOKEN) { return false; }
+  ADVANCE_TOKEN
+  if (parser->current_token.type == COLON_TOKEN) {
+    ADVANCE_TOKEN
+    if (!parse_type(&parser->current_token, sym_table, parser->keyword_ids)) { return false; }
+    ADVANCE_TOKEN
+  }
+  if (parser->current_token.type != ASSIGMENT_TOKEN) { return false; }
+
+  ADVANCE_TOKEN
+  if (!parse_block(parser, node, buff, sym_table)) { return false; }
+
+  return true;
+}
+bool parse_fun_def_start(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table) {
+  (void)node;
+
+  unsigned int main = sym_lookup(sym_table, "@main");
+  unsigned int def = parser->keyword_ids[21];
+  unsigned int token_id = sym_lookup(sym_table, parser->current_token.data.string.data);
+
+  if (token_id == main) {
+    ADVANCE_TOKEN
+    token_id = sym_lookup(sym_table, parser->current_token.data.string.data);
+  }
+  if (token_id == def) {
+    ADVANCE_TOKEN
+    return true;
+  }
+
+  return false;
+}
+bool parse_fun_params(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table) {
+  //TODO
+  (void)parser;
+  (void)node;
+  (void)buff;
+  (void)sym_table;
+  return true;
+}
+bool parse_type(Token_t* token, sym_table_t* sym_table, unsigned int keywords[]) {
+  unsigned int token_id = sym_lookup(sym_table, token->data.string.data);
+
+  if (token_id == keywords[5] || token_id == keywords[1]
+    || token_id == keywords[7] || token_id == keywords[9]
+    || token_id == keywords[13]) { return true; }
+
+  return false;
+}
+bool parse_block(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table) {
+  //TODO
+  (void)parser;
+  (void)node;
+  (void)buff;
+  (void)sym_table;
+  return true;
 }
