@@ -122,6 +122,48 @@ static void gen_builtins_readDouble(FILE *out)
     fprintf(out, "RETURN\n");
 }
 
+static void gen_builtins_strLength(FILE *out)
+{
+    fprintf(out, "LABEL $strLength\n");
+    fprintf(out, "CREATEFRAME\n");
+    fprintf(out, "PUSHFRAME\n");
+    fprintf(out, "DEFVAR LF@a\n");
+    fprintf(out, "DEFVAR LF@r\n");
+    fprintf(out, "POPS LF@a\n");
+    fprintf(out, "STRLEN LF@r LF@a\n");
+    fprintf(out, "MOVE GF@%%ret LF@r\n");
+    fprintf(out, "POPFRAME\n");
+    fprintf(out, "RETURN\n");
+}
+
+static void gen_builtins_toInt(FILE *out)
+{
+    fprintf(out, "LABEL $toInt\n");
+    fprintf(out, "CREATEFRAME\n");
+    fprintf(out, "PUSHFRAME\n");
+    fprintf(out, "DEFVAR LF@a\n");
+    fprintf(out, "DEFVAR LF@r\n");
+    fprintf(out, "POPS LF@a\n");
+    fprintf(out, "FLOAT2INT LF@r LF@a\n");
+    fprintf(out, "MOVE GF@%%ret LF@r\n");
+    fprintf(out, "POPFRAME\n");
+    fprintf(out, "RETURN\n");
+}
+
+static void gen_builtins_chr(FILE *out)
+{
+    fprintf(out, "LABEL $chr\n");
+    fprintf(out, "CREATEFRAME\n");
+    fprintf(out, "PUSHFRAME\n");
+    fprintf(out, "DEFVAR LF@a\n");
+    fprintf(out, "DEFVAR LF@r\n");
+    fprintf(out, "POPS LF@a\n");
+    fprintf(out, "INT2CHAR LF@r LF@a\n");
+    fprintf(out, "MOVE GF@%%ret LF@r\n");
+    fprintf(out, "POPFRAME\n");
+    fprintf(out, "RETURN\n");
+}
+
 void operand_print(FILE *out, Operand o)
 {
     switch (o.kind)
@@ -347,6 +389,12 @@ static void gen_builtins(FILE *out)
     gen_builtins_readInt(out);
 
     gen_builtins_readDouble(out);
+
+    gen_builtins_strLength(out);
+    
+    gen_builtins_toInt(out);
+
+    gen_builtins_chr(out);
 }
 
 void gen_func(FILE *out, IrFunc *f)
