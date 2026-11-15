@@ -158,6 +158,7 @@ static void tests_operands(void)
     test_operand("temp", opr_temp(7), "LF@$t7");
     test_operand("navestie", opr_label(3), "$L3");
     test_operand("funkcia", opr_func("add"), "add");
+    test_operand("vstavana funkcia", opr_func("print"), "$print");
     test_operand("none", opr_none(), "");
 }
 

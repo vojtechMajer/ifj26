@@ -39,6 +39,20 @@ static void emit3(FILE *out, char *name, Operand d, Operand a, Operand b)
     fprintf(out, "\n");
 }
 
+static bool is_builtin(const char *name)                       // pomocna funkcia na opr_func
+{
+    static char *names[] = {"print", "readLine", "readInt", "readDouble", "toStr", "toInt", "strLength", "subStr", "ord", "chr"};
+    for(int i = 0; i < (int)(sizeof(names) / sizeof(names[0])); i++)
+    {
+        if(strcmp(name, names[i]) == 0)
+        {
+            return true;
+        }
+    }
+    
+    return false;
+}
+
 void operand_print(FILE *out, Operand o)
 {
     switch (o.kind)
@@ -80,6 +94,10 @@ void operand_print(FILE *out, Operand o)
             fprintf(out, "LF@%s$%d", o.v.s, o.scope_id);
             break;
         case OPR_FUNC:
+            if(is_builtin(o.v.s))
+            {
+                fprintf(out, "$");
+            }
             fprintf(out, "%s", o.v.s);
             break;
         default:
