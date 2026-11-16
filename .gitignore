@@ -4,3 +4,5 @@
 .vscode
 .scala-build
 ifj
+/documentation/*
+!/documentation/*.tex
