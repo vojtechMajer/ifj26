@@ -11,7 +11,7 @@
  */
 
 sym_table_t *sym_table_init(unsigned int size) {
-  if (size < 22 || size % 2 == 0)
+  if (size < 50 || size % 2 == 0)
     return NULL;
   sym_table_t *tmp;
   tmp = malloc(sizeof(sym_table_t));
@@ -75,7 +75,7 @@ unsigned int sym_insert(sym_table_t *tab, const char *identifier) {
   tab->first_elem[index]->arg_type = NULL;
   tab->first_elem[index]->constant = 0;
   tab->first_elem[index]->initialized = 0;
-  tab->first_elem[index]->type = ANY;
+  tab->first_elem[index]->type = UNSET;
 
   return index;
 }
@@ -188,9 +188,9 @@ sym_type_t sym_get_type_t(sym_table_t *tab, unsigned int key) {
 }
 
 char keywords_init(sym_table_t *tab) {
-  if (tab == NULL || tab->table_size < 22)
+  if (tab == NULL || tab->table_size < 24)
     return 0;
-  unsigned int keys[22];
+  unsigned int keys[24];
   keys[21] = sym_insert(tab, "def");
   keys[0] = sym_insert(tab, "do");
   keys[1] = sym_insert(tab, "Double");
@@ -214,7 +214,9 @@ char keywords_init(sym_table_t *tab) {
   keys[18] = sym_insert(tab, "List");
   keys[19] = sym_insert(tab, "match");
   keys[20] = sym_insert(tab, "type");
-  for (size_t i = 0; i < 22; i++) {
+  keys[22] = sym_insert(tab, "true");
+  keys[21] = sym_insert(tab, "false");
+  for (size_t i = 0; i < 24; i++) {
     sym_set_type_t(tab, keys[i], KEYWORD);
   }
   return 1;
@@ -395,7 +397,7 @@ char built_in_functions_init(sym_table_t *tab) {
   return 1;
 }
 
-unsigned int sym_get_identifier(sym_table_t *tab, unsigned int key,
+unsigned int sym_cmp_identifier(sym_table_t *tab, unsigned int key,
                                 const char *identifier) {
   if (is_key_valid(tab, key) && identifier != NULL &&
       tab->first_elem[key]->identifier != NULL) {
