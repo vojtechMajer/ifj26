@@ -12,6 +12,7 @@ int main(void) {
   bool return_value = parse_program(&parser, sym_table, &data_buff, stdin);
 
   data_buff_free(&data_buff);
+  sym_table_free(sym_table);
 
   return return_value;
 }

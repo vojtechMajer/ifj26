@@ -13,7 +13,7 @@
 
 /** 
  * @brief Macro for calling the advance token function while handling failure,
- * only use inside functions where the parser and buffer are passed, be careful when using it in general
+ * only use inside functions where the parser, buffer and input stream are passed, be careful when using it in general
  */
 #define ADVANCE_TOKEN if (!advance_token(parser, buff, input_stream)) { return false; }
 
@@ -185,9 +185,6 @@ bool parse_program(Parser_t* parser, sym_table_t* sym_table, Data_buff_t* buff, 
 
   if (!parse_program_prologue(parser, sym_table, buff, input_stream)) { return false; }
 
-  ADVANCE_TOKEN
-  ADVANCE_TOKEN
-
   if (!node_init(&child, NODE_BLOCK, value, -1, 2) || !parse_fun_list(parser, &child, buff, sym_table, input_stream)) {
     return false;
   }
@@ -197,24 +194,23 @@ bool parse_program(Parser_t* parser, sym_table_t* sym_table, Data_buff_t* buff, 
   return true;
 }
 bool parse_fun_list(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream) {
-  //TODO
-  (void)parser;
-  (void)node;
-  (void)buff;
-  (void)sym_table;
-  (void)input_stream;
+  ADVANCE_TOKEN
+  ADVANCE_TOKEN
+  if (parse_fun_def_start(parser, node, buff, sym_table, input_stream)) {
+    if (!parse_fun_def(parser, node, buff, sym_table, input_stream)) { return false; }
+    if (!parse_fun_list(parser, node, buff, sym_table, input_stream)) { return false; }
+  }
   return true;
 }
 bool parse_fun_def(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream) {
-  if (!parse_fun_def_start(parser, node, buff, sym_table, input_stream)) { return false; }
-
   if (parser->current_token.type != IDENTIFIER_TOKEN) { return false; }
   ADVANCE_TOKEN
-  /*if (parser->current_token->type != OPENING_BRACE_TOKEN)*/
+  if (parser->current_token.type != 29) { return false; }
   ADVANCE_TOKEN
 
-  parse_fun_params(parser, node, buff, sym_table);
+  if (!parse_fun_params(parser, node, buff, sym_table, input_stream)) { return false; }
 
+  ADVANCE_TOKEN
   if (parser->current_token.type != CLOSING_BRACE_TOKEN) { return false; }
   ADVANCE_TOKEN
   if (parser->current_token.type == COLON_TOKEN) {
@@ -232,6 +228,8 @@ bool parse_fun_def(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_
 bool parse_fun_def_start(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream) {
   (void)node;
 
+  if (parser->current_token.type != IDENTIFIER_TOKEN) { return false; }
+
   unsigned int main = sym_lookup(sym_table, "@main");
   unsigned int def = parser->keyword_ids[21];
   unsigned int token_id = sym_lookup(sym_table, parser->current_token.data.string.data);
@@ -247,13 +245,31 @@ bool parse_fun_def_start(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_
 
   return false;
 }
-bool parse_fun_params(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table) {
-  //TODO
-  (void)parser;
-  (void)node;
-  (void)buff;
-  (void)sym_table;
+bool parse_fun_params(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream) {
+  if (parser->current_token.type == IDENTIFIER_TOKEN) {
+    if (!parse_current_param(parser, node, buff, sym_table, input_stream)) { return false; }
+    if (!parse_fun_params_rest(parser, node, buff, sym_table, input_stream)) { return false; }
+  }
   return true;
+}
+bool parse_fun_params_rest(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream) {
+  if (parser->current_token.type == COMMA_TOKEN) {
+    ADVANCE_TOKEN
+    if (!parse_current_param(parser, node, buff, sym_table, input_stream)) { return false; }
+    if (!parse_fun_params_rest(parser, node, buff, sym_table, input_stream)) { return false; }
+  }
+  return true;
+}
+bool parse_current_param(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream) {
+  (void)node;
+  if (parser->current_token.type == IDENTIFIER_TOKEN && parser->next_token.type == COLON_TOKEN) {
+    ADVANCE_TOKEN
+    ADVANCE_TOKEN
+    if (parser->current_token.type == IDENTIFIER_TOKEN) {
+      if (parse_type(&parser->current_token, sym_table, parser->keyword_ids)) { return true; }
+    }
+  }
+  return false;
 }
 bool parse_type(Token_t* token, sym_table_t* sym_table, unsigned int keywords[]) {
   unsigned int token_id = sym_lookup(sym_table, token->data.string.data);

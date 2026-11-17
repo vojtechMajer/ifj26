@@ -196,9 +196,34 @@ bool parse_fun_def_start(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_
  * @param node pointer to the node representing this element
  * @param buff pointer to the data buffer
  * @param sym_table pointer to the sym table
+ * @param input_stream which input stream to use, should be stdin outside of tests
  * @returns true if parsed, false if parsing fails
  */
-bool parse_fun_params(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table);
+bool parse_fun_params(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
+
+/**
+ * @brief Parses the rest of the parameters of a function, corresponds to the rule rest_params -> , param rest_params | eps
+ * 
+ * @param parser pointer to the parser structure to use for processing
+ * @param node pointer to the node representing this element
+ * @param buff pointer to the data buffer
+ * @param sym_table pointer to the sym table
+ * @param input_stream which input stream to use, should be stdin outside of tests
+ * @returns true if parsed, false if parsing fails
+ */
+bool parse_fun_params_rest(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
+
+/**
+ * @brief Parses a single function parameter, corresponds to the rule param -> id : type
+ * 
+ * @param parser pointer to the parser structure to use for processing
+ * @param node pointer to the node representing this element
+ * @param buff pointer to the data buffer
+ * @param sym_table pointer to the sym table
+ * @param input_stream which input stream to use, should be stdin outside of tests
+ * @returns true if parsed, false if parsing fails
+ */
+bool parse_current_param(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
 
 /**
  * @brief Parses a code block, corresponds to the rule blok -> prikazy
