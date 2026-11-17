@@ -118,35 +118,40 @@ bool is_operation_valid(Operation_t operation);
  * @param token_addr pointer to the relevant parser structure
  * @param buff pointer to the data buffer
  * @param sym_table pointer to the sym table
+ * @param input_stream which input stream to use, should be stdin outside of tests
  * @returns true on success, false on failure
  */
-bool init_parser(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table);
+bool init_parser(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
 
 /**
  * @brief Requests the latest token from the lexer
  * 
  * @param token_addr pointer to the location to store the token in
  * @param buff pointer to the data buffer
+ * @param input_stream which input stream to use, should be stdin outside of tests
  * @returns true on success, false on failure
  */
-bool request_token(Token_t* token_addr, Data_buff_t* buff);
+bool request_token(Token_t* token_addr, Data_buff_t* buff, FILE* input_stream);
 
 /**
  * @brief Advances the parser structure to the next token, i.e. makes the next token the current token and requests a new token for next token
  * 
  * @param parser pointer to the relevant parser structure
  * @param buff pointer to the data buffer
+ * @param input_stream which input stream to use, should be stdin outside of tests
  */
-bool advance_token(Parser_t* parser, Data_buff_t* buff);
+bool advance_token(Parser_t* parser, Data_buff_t* buff, FILE* input_stream);
 
 /**
  * @brief Begins parsing the program with recursive descent, corresponds to the rule Program -> seznam_funkci
  * 
  * @param parser pointer to the parser structure to use for processing
  * @param sym_table pointer to the sym table
+ * @param buff pointer to the data buffer
+ * @param input_stream which input stream to use, should be stdin outside of tests
  * @returns true if the program is parsed, false if parsing fails
  */
-bool parse_program(Parser_t* parser, sym_table_t* sym_table);
+bool parse_program(Parser_t* parser, sym_table_t* sym_table, Data_buff_t* buff, FILE* input_stream);
 
 /**
  * @brief Parses a function list, corresponds to the rule seznam_funkci -> definice_funkce seznam_funkci
@@ -155,9 +160,10 @@ bool parse_program(Parser_t* parser, sym_table_t* sym_table);
  * @param node pointer to the node representing this element
  * @param buff pointer to the data buffer
  * @param sym_table pointer to the sym table
+ * @param input_stream which input stream to use, should be stdin outside of tests
  * @returns true if parsed, false if parsing fails
  */
-bool parse_fun_list(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table);
+bool parse_fun_list(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
 
 /**
  * @brief Parses a function definition, corresponds to the rule definice_funkce -> je_main def id ( params ) typ_opt = blok
@@ -166,9 +172,10 @@ bool parse_fun_list(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table
  * @param node pointer to the node representing this element
  * @param buff pointer to the data buffer
  * @param sym_table pointer to the sym table
+ * @param input_stream which input stream to use, should be stdin outside of tests
  * @returns true if parsed, false if parsing fails
  */
-bool parse_fun_def(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table);
+bool parse_fun_def(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
 
 /**
  * @brief Parses the start of a function definition, roughly corresponds to the rule je_main -> @main | eps
@@ -177,9 +184,10 @@ bool parse_fun_def(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_
  * @param node pointer to the node representing this element
  * @param buff pointer to the data buffer
  * @param sym_table pointer to the sym table
+ * @param input_stream which input stream to use, should be stdin outside of tests
  * @returns true if parsed, false if parsing fails
  */
-bool parse_fun_def_start(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table);
+bool parse_fun_def_start(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
 
 /**
  * @brief Parses the parameters of a function, corresponds to the rule params -> param rest_params | eps
@@ -218,8 +226,9 @@ bool parse_type(Token_t* token, sym_table_t* sym_table, unsigned int keywords[])
  * @param parser pointer to the parser structure to use for processing
  * @param buff pointer to the data buffer
  * @param sym_table pointer to the sym table
+ * @param input_stream which input stream to use, should be stdin outside of tests
  */
-bool parse_program_prologue(Parser_t* parser, sym_table_t* sym_table, Data_buff_t* buff);
+bool parse_program_prologue(Parser_t* parser, sym_table_t* sym_table, Data_buff_t* buff, FILE* input_stream);
 
 #endif
 
