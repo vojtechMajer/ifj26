@@ -4,14 +4,14 @@
 #include "../src/symtable.h"
 
 #define DATA_BUFF_BASE_CAP 8
-#define SYM_TABLE_DEFAULT_SIZE 31
+#define SYM_TABLE_DEFAULT_SIZE 51
 
 FILE* setup_test_input(void) {
     FILE* input = tmpfile();
     if (input == NULL) {
         return NULL;
     }
-    fputs("import ifj26.*\n\n/**\n  * comment test \n  *\n  */\ndef foo(n: int): int = \n  if n < 0 then\n    return\n  n\n\n@main def bar(): Unit = \n  foo(1)\n", input);
+    fputs("import ifj26.*\n\n/**\n  * comment test \n  *\n  */\ndef foo(n: Int): Int = \n  if n < 0 then\n    return\n  n\n\n@main def bar(): Unit = \n  foo(1)\n", input);
     rewind(input);
     return input;
 }
@@ -21,7 +21,7 @@ FILE* setup_fun_param_test_input(void) {
     if (input == NULL) {
         return NULL;
     }
-    fputs("n: int, foo: Unit, bar: Boolean, lolrofl: Double, __: String", input);
+    fputs("n: Int, foo: Unit, bar: Boolean, lolrofl: Double, __: String", input);
     rewind(input);
     return input;
 }
@@ -106,8 +106,6 @@ TEST test_fun_list(void) {
     sym_table_t* sym_table = sym_table_init(SYM_TABLE_DEFAULT_SIZE);
     bool init = init_parser(&parser, &buff, sym_table, input_stream);
     bool prologue = parse_program_prologue(&parser, sym_table, &buff, input_stream);
-
-    sym_insert(sym_table, "@main");
 
     bool value = parse_fun_list(&parser, NULL, &buff, sym_table, input_stream);
 

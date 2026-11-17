@@ -1,7 +1,7 @@
 #include "scanner.h"
 #include "parser.h"
 #define DATA_BUFF_BASE_CAP 8
-#define SYM_TABLE_DEFAULT_SIZE 31
+#define SYM_TABLE_DEFAULT_SIZE 51
 
 int main(void) {
   

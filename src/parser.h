@@ -59,7 +59,7 @@ typedef struct Node {
 typedef struct {
   Token_t current_token;
   Token_t next_token;
-  unsigned int keyword_ids[22];
+  unsigned int keyword_ids[25];
 } Parser_t;
 
 //Precedence table implementation, consult the theoretical version for the row and column labels

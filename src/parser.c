@@ -92,13 +92,13 @@ bool init_parser(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FI
   parser->current_token = empty_token;
   parser->next_token = empty_token;
 
-  parser->keyword_ids[21] = sym_lookup(sym_table, "def");
+  parser->keyword_ids[23] = sym_lookup(sym_table, "def");
   parser->keyword_ids[0] = sym_lookup(sym_table, "do");
   parser->keyword_ids[1] = sym_lookup(sym_table, "Double");
   parser->keyword_ids[2] = sym_lookup(sym_table, "else");
   parser->keyword_ids[3] = sym_lookup(sym_table, "if");
   parser->keyword_ids[4] = sym_lookup(sym_table, "import");
-  parser->keyword_ids[5] = sym_lookup(sym_table, "int");
+  parser->keyword_ids[5] = sym_lookup(sym_table, "Int");
   parser->keyword_ids[6] = sym_lookup(sym_table, "return");
   parser->keyword_ids[7] = sym_lookup(sym_table, "String");
   parser->keyword_ids[8] = sym_lookup(sym_table, "then");
@@ -114,6 +114,11 @@ bool init_parser(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FI
   parser->keyword_ids[18] = sym_lookup(sym_table, "List");
   parser->keyword_ids[19] = sym_lookup(sym_table, "match");
   parser->keyword_ids[20] = sym_lookup(sym_table, "type");
+  parser->keyword_ids[22] = sym_lookup(sym_table, "true");
+  parser->keyword_ids[21] = sym_lookup(sym_table, "false");
+
+  //not sure if @main should be a keyword but treating it like one for now
+  parser->keyword_ids[24] = sym_insert(sym_table, "@main");
 
   ADVANCE_TOKEN
 
@@ -230,8 +235,8 @@ bool parse_fun_def_start(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_
 
   if (parser->current_token.type != IDENTIFIER_TOKEN) { return false; }
 
-  unsigned int main = sym_lookup(sym_table, "@main");
-  unsigned int def = parser->keyword_ids[21];
+  unsigned int main = parser->keyword_ids[24];
+  unsigned int def = parser->keyword_ids[23];
   unsigned int token_id = sym_lookup(sym_table, parser->current_token.data.string.data);
 
   if (token_id == main) {

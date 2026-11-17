@@ -191,13 +191,13 @@ char keywords_init(sym_table_t *tab) {
   if (tab == NULL || tab->table_size < 24)
     return 0;
   unsigned int keys[24];
-  keys[21] = sym_insert(tab, "def");
+  keys[23] = sym_insert(tab, "def");
   keys[0] = sym_insert(tab, "do");
   keys[1] = sym_insert(tab, "Double");
   keys[2] = sym_insert(tab, "else");
   keys[3] = sym_insert(tab, "if");
   keys[4] = sym_insert(tab, "import");
-  keys[5] = sym_insert(tab, "int");
+  keys[5] = sym_insert(tab, "Int");
   keys[6] = sym_insert(tab, "return");
   keys[7] = sym_insert(tab, "String");
   keys[8] = sym_insert(tab, "then");
