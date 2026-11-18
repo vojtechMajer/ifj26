@@ -98,33 +98,33 @@ bool init_parser(Parser_t *parser, Data_buff_t *buff, sym_table_t *sym_table,
   parser->current_token = empty_token;
   parser->next_token = empty_token;
 
-  parser->keyword_ids[23] = sym_lookup(sym_table, "def");
-  parser->keyword_ids[0] = sym_lookup(sym_table, "do");
-  parser->keyword_ids[1] = sym_lookup(sym_table, "Double");
-  parser->keyword_ids[2] = sym_lookup(sym_table, "else");
-  parser->keyword_ids[3] = sym_lookup(sym_table, "if");
-  parser->keyword_ids[4] = sym_lookup(sym_table, "import");
-  parser->keyword_ids[5] = sym_lookup(sym_table, "Int");
-  parser->keyword_ids[6] = sym_lookup(sym_table, "return");
-  parser->keyword_ids[7] = sym_lookup(sym_table, "String");
-  parser->keyword_ids[8] = sym_lookup(sym_table, "then");
-  parser->keyword_ids[9] = sym_lookup(sym_table, "Unit");
-  parser->keyword_ids[10] = sym_lookup(sym_table, "val");
-  parser->keyword_ids[11] = sym_lookup(sym_table, "var");
-  parser->keyword_ids[12] = sym_lookup(sym_table, "while");
-  parser->keyword_ids[13] = sym_lookup(sym_table, "Boolean");
-  parser->keyword_ids[14] = sym_lookup(sym_table, "case");
-  parser->keyword_ids[15] = sym_lookup(sym_table, "class");
-  parser->keyword_ids[16] = sym_lookup(sym_table, "extension");
-  parser->keyword_ids[17] = sym_lookup(sym_table, "for");
-  parser->keyword_ids[18] = sym_lookup(sym_table, "List");
-  parser->keyword_ids[19] = sym_lookup(sym_table, "match");
-  parser->keyword_ids[20] = sym_lookup(sym_table, "type");
-  parser->keyword_ids[22] = sym_lookup(sym_table, "true");
-  parser->keyword_ids[21] = sym_lookup(sym_table, "false");
+  parser->keyword_ids[DEF_IDX] = sym_lookup(sym_table, "def");
+  parser->keyword_ids[DO_IDX] = sym_lookup(sym_table, "do");
+  parser->keyword_ids[DOUBLE_IDX] = sym_lookup(sym_table, "Double");
+  parser->keyword_ids[ELSE_IDX] = sym_lookup(sym_table, "else");
+  parser->keyword_ids[IF_IDX] = sym_lookup(sym_table, "if");
+  parser->keyword_ids[IMPORT_IDX] = sym_lookup(sym_table, "import");
+  parser->keyword_ids[INT_IDX] = sym_lookup(sym_table, "Int");
+  parser->keyword_ids[RETURN_IDX] = sym_lookup(sym_table, "return");
+  parser->keyword_ids[STRING_IDX] = sym_lookup(sym_table, "String");
+  parser->keyword_ids[THEN_IDX] = sym_lookup(sym_table, "then");
+  parser->keyword_ids[UNIT_IDX] = sym_lookup(sym_table, "Unit");
+  parser->keyword_ids[VAL_IDX] = sym_lookup(sym_table, "val");
+  parser->keyword_ids[VAR_IDX] = sym_lookup(sym_table, "var");
+  parser->keyword_ids[WHILE_IDX] = sym_lookup(sym_table, "while");
+  parser->keyword_ids[BOOL_IDX] = sym_lookup(sym_table, "Boolean");
+  parser->keyword_ids[CASE_IDX] = sym_lookup(sym_table, "case");
+  parser->keyword_ids[CLASS_IDX] = sym_lookup(sym_table, "class");
+  parser->keyword_ids[EXTENSION_IDX] = sym_lookup(sym_table, "extension");
+  parser->keyword_ids[FOR_IDX] = sym_lookup(sym_table, "for");
+  parser->keyword_ids[LIST_IDX] = sym_lookup(sym_table, "List");
+  parser->keyword_ids[MATCH_IDX] = sym_lookup(sym_table, "match");
+  parser->keyword_ids[TYPE_IDX] = sym_lookup(sym_table, "type");
+  parser->keyword_ids[TRUE_IDX] = sym_lookup(sym_table, "true");
+  parser->keyword_ids[FALSE_IDX] = sym_lookup(sym_table, "false");
 
   // not sure if @main should be a keyword but treating it like one for now
-  parser->keyword_ids[24] = sym_insert(sym_table, "@main");
+  parser->keyword_ids[MAIN_IDX] = sym_insert(sym_table, "@main");
 
   ADVANCE_TOKEN
 
@@ -180,7 +180,7 @@ bool parse_program_prologue(Parser_t *parser, sym_table_t *sym_table,
     return false;
   }
 
-  unsigned int import = parser->keyword_ids[4];
+  unsigned int import = parser->keyword_ids[IMPORT_IDX];
   unsigned int token_id =
       sym_lookup(sym_table, parser->current_token.data.string.data);
 
@@ -281,8 +281,8 @@ bool parse_fun_def_start(Parser_t *parser, Node_t *node, Data_buff_t *buff,
     return false;
   }
 
-  unsigned int main = parser->keyword_ids[24];
-  unsigned int def = parser->keyword_ids[23];
+  unsigned int main = parser->keyword_ids[MAIN_IDX];
+  unsigned int def = parser->keyword_ids[DEF_IDX];
   unsigned int token_id =
       sym_lookup(sym_table, parser->current_token.data.string.data);
 
@@ -342,9 +342,9 @@ bool parse_type(Token_t *token, sym_table_t *sym_table,
                 unsigned int keywords[]) {
   unsigned int token_id = sym_lookup(sym_table, token->data.string.data);
 
-  if (token_id == keywords[5] || token_id == keywords[1] ||
-      token_id == keywords[7] || token_id == keywords[9] ||
-      token_id == keywords[13]) {
+  if (token_id == keywords[INT_IDX] || token_id == keywords[DOUBLE_IDX] ||
+      token_id == keywords[STRING_IDX] || token_id == keywords[UNIT_IDX] ||
+      token_id == keywords[BOOL_IDX]) {
     return true;
   }
 
@@ -374,8 +374,8 @@ bool parse_var_declaration(Parser_t *parser, Data_buff_t *buff,
   if (parser->current_token.type == IDENTIFIER_TOKEN) {
     unsigned int current_string =
         sym_lookup(sym_table, parser->current_token.data.string.data);
-    if (current_string == parser->keyword_ids[10] ||
-        current_string == parser->keyword_ids[11]) {
+    if (current_string == parser->keyword_ids[VAL_IDX] ||
+        current_string == parser->keyword_ids[VAR_IDX]) {
       ADVANCE_TOKEN
       if (parser->current_token.type != IDENTIFIER_TOKEN) {
         return false;
@@ -440,7 +440,7 @@ bool parse_loop(Parser_t *parser, Data_buff_t *buff, sym_table_t *sym_table,
   if (parser->current_token.type == IDENTIFIER_TOKEN) {
     unsigned int current_string =
         sym_lookup(sym_table, parser->current_token.data.string.data);
-    if (current_string == parser->keyword_ids[12]) { // while
+    if (current_string == parser->keyword_ids[WHILE_IDX]) { // while
       ADVANCE_TOKEN
       // TODO: implement check for expression when they get implemented
       ADVANCE_TOKEN
@@ -449,7 +449,7 @@ bool parse_loop(Parser_t *parser, Data_buff_t *buff, sym_table_t *sym_table,
       }
       current_string =
           sym_lookup(sym_table, parser->current_token.data.string.data);
-      if (current_string != parser->keyword_ids[0]) {
+      if (current_string != parser->keyword_ids[DO_IDX]) {
         return false;
       }
       ADVANCE_TOKEN
@@ -458,7 +458,7 @@ bool parse_loop(Parser_t *parser, Data_buff_t *buff, sym_table_t *sym_table,
       }
       return true;
     }
-    if (current_string == parser->keyword_ids[17]) { // for
+    if (current_string == parser->keyword_ids[FOR_IDX]) { // for
       ADVANCE_TOKEN
       if (parser->current_token.type != IDENTIFIER_TOKEN) {
         return false;
@@ -486,7 +486,7 @@ bool parse_optional_else(Parser_t *parser, Data_buff_t *buff,
   if (parser->current_token.type == IDENTIFIER_TOKEN) {
     unsigned int current_string =
         sym_lookup(sym_table, parser->current_token.data.string.data);
-    if (current_string != parser->keyword_ids[2]) {
+    if (current_string != parser->keyword_ids[ELSE_IDX]) {
       return false;
     }
     ADVANCE_TOKEN
@@ -505,7 +505,7 @@ bool parse_branching(Parser_t *parser, Data_buff_t *buff,
   if (parser->current_token.type == IDENTIFIER_TOKEN) {
     unsigned int current_string =
         sym_lookup(sym_table, parser->current_token.data.string.data);
-    if (current_string != parser->keyword_ids[3]) {
+    if (current_string != parser->keyword_ids[IF_IDX]) {
       return false;
     }
     ADVANCE_TOKEN
@@ -516,7 +516,7 @@ bool parse_branching(Parser_t *parser, Data_buff_t *buff,
     }
     current_string =
         sym_lookup(sym_table, parser->current_token.data.string.data);
-    if (current_string != parser->keyword_ids[8]) {
+    if (current_string != parser->keyword_ids[THEN_IDX]) {
       return false;
     }
     ADVANCE_TOKEN
@@ -546,7 +546,7 @@ bool parse_current_command(Parser_t *parser, Data_buff_t *buff,
                            sym_table_t *sym_table, FILE *input_stream) {
   if (parser->current_token.type == IDENTIFIER_TOKEN) {
     if (sym_lookup(sym_table, parser->current_token.data.string.data) ==
-        parser->keyword_ids[6]) {
+        parser->keyword_ids[RETURN_IDX]) {
       return true;
     } // TODO: should also check for an optional expression, add when
       // expressions are implemented

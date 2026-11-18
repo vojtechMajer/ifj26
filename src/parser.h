@@ -1,5 +1,5 @@
-#ifndef PARSER_H
-#define PARSER_H
+#ifndef __PARSER_H__
+#define __PARSER_H__
 
 #include "scanner.h"
 #include "symtable.h"
@@ -56,6 +56,35 @@ typedef struct Node {
   unsigned int child_count;
   struct Node** children;
 } Node_t;
+
+//Indices of keyword ids in the sym table
+enum {
+  DO_IDX,
+  DOUBLE_IDX,
+  ELSE_IDX,
+  IF_IDX,
+  IMPORT_IDX,
+  INT_IDX,
+  RETURN_IDX,
+  STRING_IDX,
+  THEN_IDX,
+  UNIT_IDX,
+  VAL_IDX,
+  VAR_IDX,
+  WHILE_IDX,
+  BOOL_IDX,
+  CASE_IDX,
+  CLASS_IDX,
+  EXTENSION_IDX,
+  FOR_IDX,
+  LIST_IDX,
+  MATCH_IDX,
+  TYPE_IDX,
+  FALSE_IDX,
+  TRUE_IDX,
+  DEF_IDX,
+  MAIN_IDX
+};
 
 typedef struct {
   Token_t current_token;
@@ -386,7 +415,7 @@ bool parse_commands(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table,
  */
 bool parse_block(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
 
-#endif
+#endif // __PARSER_H__
 
 /**
  * @brief AI usage notice: The contents of precedence_table were filled using AI based on the precedence table made by hand in Excel.
