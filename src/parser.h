@@ -12,6 +12,7 @@ typedef enum {
   NODE_NUMBER,
   NODE_BLOCK,
   NODE_FUNCALL,
+  NODE_FUN,
   NODE_IDENTIFIER
 } Node_Type_t;
 
@@ -143,6 +144,16 @@ bool request_token(Token_t* token_addr, Data_buff_t* buff, FILE* input_stream);
 bool advance_token(Parser_t* parser, Data_buff_t* buff, FILE* input_stream);
 
 /**
+ * @brief Parses the mandatory prologue of the program (import ifj26.*)
+ * 
+ * @param parser pointer to the parser structure to use for processing
+ * @param buff pointer to the data buffer
+ * @param sym_table pointer to the sym table
+ * @param input_stream which input stream to use, should be stdin outside of tests
+ */
+bool parse_program_prologue(Parser_t* parser, sym_table_t* sym_table, Data_buff_t* buff, FILE* input_stream);
+
+/**
  * @brief Begins parsing the program with recursive descent, corresponds to the rule Program -> seznam_funkci
  * 
  * @param parser pointer to the parser structure to use for processing
@@ -226,17 +237,6 @@ bool parse_fun_params_rest(Parser_t* parser, Node_t* node, Data_buff_t* buff, sy
 bool parse_current_param(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
 
 /**
- * @brief Parses a code block, corresponds to the rule blok -> prikazy
- * 
- * @param parser pointer to the parser structure to use for processing
- * @param node pointer to the node representing this element
- * @param buff pointer to the data buffer
- * @param sym_table pointer to the sym table
- * @returns true if parsed, false if parsing fails
- */
-bool parse_block(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table);
-
-/**
  * @brief Determines whether the type contained within the token is valid
  * 
  * @param token pointer to the relevant token
@@ -246,14 +246,145 @@ bool parse_block(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t*
 bool parse_type(Token_t* token, sym_table_t* sym_table, unsigned int keywords[]);
 
 /**
- * @brief Parses the mandatory prologue of the program (import ifj26.*)
+ * @brief Parses a sequence of optional semicolons, corresponds to the rule stredniky_opt -> ; stredniky_opt | eps
+ * 
+ * @param parser pointer to the parser structure to use for processing
+ * @param buff pointer to the data buffer
+ * @param input_stream which input stream to use, should be stdin outside of tests
+ * @returns true if parsed, false if parsing fails
+ */
+bool parse_optional_semicolon(Parser_t* parser, Data_buff_t* buff, FILE* input_stream);
+
+/**
+ * @brief Parses an optional type declaration, corresponds to the rule typ_opt -> : type | eps
  * 
  * @param parser pointer to the parser structure to use for processing
  * @param buff pointer to the data buffer
  * @param sym_table pointer to the sym table
  * @param input_stream which input stream to use, should be stdin outside of tests
+ * @returns true if parsed, false if parsing fails
  */
-bool parse_program_prologue(Parser_t* parser, sym_table_t* sym_table, Data_buff_t* buff, FILE* input_stream);
+bool parse_optional_type(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
+
+/**
+ * @brief Parses a variable declaration, corresponds to the rule deklarace_promenne -> var_val id typ_opt = hodnota
+ * 
+ * @param parser pointer to the parser structure to use for processing
+ * @param buff pointer to the data buffer
+ * @param sym_table pointer to the sym table
+ * @param input_stream which input stream to use, should be stdin outside of tests
+ * @returns true if parsed, false if parsing fails
+ */
+bool parse_var_declaration(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
+
+/**
+ * @brief Parses the rest of the function's arguments, corresponds to the rule rest_args -> , argument rest_args | eps
+ * 
+ * @param parser pointer to the parser structure to use for processing
+ * @param buff pointer to the data buffer
+ * @param sym_table pointer to the sym table
+ * @param input_stream which input stream to use, should be stdin outside of tests
+ * @returns true if parsed, false if parsing fails
+ */
+bool parse_fun_args_rest(Parser_t* parser, Data_buff_t* buff, FILE* input_stream);
+
+/**
+ * @brief Parses a function call's arguments, corresponds to the rule argumenty -> argument rest_args | eps
+ * 
+ * @param parser pointer to the parser structure to use for processing
+ * @param buff pointer to the data buffer
+ * @param sym_table pointer to the sym table
+ * @param input_stream which input stream to use, should be stdin outside of tests
+ * @returns true if parsed, false if parsing fails
+ */
+bool parse_fun_args(Parser_t* parser, Data_buff_t* buff, FILE* input_stream);
+
+/**
+ * @brief Parses an assignment or function call, roughly corresponds to the rules id_prikaz -> id id_prikaz_rest and id_prikaz_rest -> = hodnota | ( argumenty )
+ * 
+ * @param parser pointer to the parser structure to use for processing
+ * @param buff pointer to the data buffer
+ * @param input_stream which input stream to use, should be stdin outside of tests
+ * @returns true if parsed, false if parsing fails
+ */
+bool parse_id_command_rest(Parser_t* parser, Data_buff_t* buff, FILE* input_stream);
+
+/**
+ * @brief Parses a loop, supports both while and for, corresponds to the rule cyklus -> while hodnota do blok | for id <- hodnota range_spec guards do blok
+ * 
+ * @param parser pointer to the parser structure to use for processing
+ * @param buff pointer to the data buffer
+ * @param sym_table pointer to the sym table
+ * @param input_stream which input stream to use, should be stdin outside of tests
+ * @returns true if parsed, false if parsing fails
+ */
+bool parse_loop(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
+
+/**
+ * @brief Parses an optional else statement, corresponds to the rule else_opt -> else stredniky_opt blok | eps
+ * 
+ * @param parser pointer to the parser structure to use for processing
+ * @param buff pointer to the data buffer
+ * @param sym_table pointer to the sym table
+ * @param input_stream which input stream to use, should be stdin outside of tests
+ * @returns true if parsed, false if parsing fails
+ */
+bool parse_optional_else(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
+
+/**
+ * @brief Parses an if statement, corresponds to the rule vetveni -> if hodnota then blok else_opt
+ * 
+ * @param parser pointer to the parser structure to use for processing
+ * @param buff pointer to the data buffer
+ * @param sym_table pointer to the sym table
+ * @param input_stream which input stream to use, should be stdin outside of tests
+ * @returns true if parsed, false if parsing fails
+ */
+bool parse_branching(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
+
+/**
+ * @brief Parses the rest of the commands, corresponds to the rule prikazy_zbytek -> ; stredniky_opt prikazy | eps
+ * 
+ * @param parser pointer to the parser structure to use for processing
+ * @param buff pointer to the data buffer
+ * @param sym_table pointer to the sym table
+ * @param input_stream which input stream to use, should be stdin outside of tests
+ * @returns true if parsed, false if parsing fails
+ */
+bool parse_commands_rest(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
+
+/**
+ * @brief Parses the current command, corresponds to the rules of the non-terminal prikaz
+ * 
+ * @param parser pointer to the parser structure to use for processing
+ * @param buff pointer to the data buffer
+ * @param sym_table pointer to the sym table
+ * @param input_stream which input stream to use, should be stdin outside of tests
+ * @returns true if parsed, false if parsing fails
+ */
+bool parse_current_command(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
+
+/**
+ * @brief Parses a sequence of commands, corresponds to the rule prikazy -> prikaz prikazy_zbytek | Unit
+ * 
+ * @param parser pointer to the parser structure to use for processing
+ * @param buff pointer to the data buffer
+ * @param sym_table pointer to the sym table
+ * @param input_stream which input stream to use, should be stdin outside of tests
+ * @returns true if parsed, false if parsing fails
+ */
+bool parse_commands(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
+
+/**
+ * @brief Parses a code block, corresponds to the rule blok -> prikazy
+ * 
+ * @param parser pointer to the parser structure to use for processing
+ * @param node pointer to the node representing this element
+ * @param buff pointer to the data buffer
+ * @param sym_table pointer to the sym table
+ * @returns true if parsed, false if parsing fails
+ */
+bool parse_block(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
 
 #endif
 

@@ -156,6 +156,7 @@ bool advance_token(Parser_t* parser, Data_buff_t* buff, FILE* input_stream) {
     if (!request_token(&parser->next_token, buff, input_stream)) { return false; }
   }
   parser->current_token = parser->next_token;
+
   if (!request_token(&parser->next_token, buff, input_stream)) { return false; }
   return true;
 }
@@ -215,7 +216,6 @@ bool parse_fun_def(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_
 
   if (!parse_fun_params(parser, node, buff, sym_table, input_stream)) { return false; }
 
-  ADVANCE_TOKEN
   if (parser->current_token.type != CLOSING_BRACE_TOKEN) { return false; }
   ADVANCE_TOKEN
   if (parser->current_token.type == COLON_TOKEN) {
@@ -226,7 +226,7 @@ bool parse_fun_def(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_
   if (parser->current_token.type != ASSIGMENT_TOKEN) { return false; }
 
   ADVANCE_TOKEN
-  if (!parse_block(parser, node, buff, sym_table)) { return false; }
+  if (!parse_block(parser, node, buff, sym_table, input_stream)) { return false; }
 
   return true;
 }
@@ -258,6 +258,7 @@ bool parse_fun_params(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_tab
   return true;
 }
 bool parse_fun_params_rest(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream) {
+  ADVANCE_TOKEN
   if (parser->current_token.type == COMMA_TOKEN) {
     ADVANCE_TOKEN
     if (!parse_current_param(parser, node, buff, sym_table, input_stream)) { return false; }
@@ -285,11 +286,152 @@ bool parse_type(Token_t* token, sym_table_t* sym_table, unsigned int keywords[])
 
   return false;
 }
-bool parse_block(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table) {
-  //TODO
-  (void)parser;
-  (void)node;
-  (void)buff;
-  (void)sym_table;
+bool parse_optional_semicolon(Parser_t* parser, Data_buff_t* buff, FILE* input_stream) {
+  ADVANCE_TOKEN
+  if (parser->current_token.type == SEMICOLON_TOKEN) {
+    parse_optional_semicolon(parser, buff, input_stream);
+  }
+  return true;
+}
+bool parse_optional_type(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream) {
+  if (parser->current_token.type == COLON_TOKEN) {
+    if (!parse_type(&parser->next_token, sym_table, parser->keyword_ids)) { return false; }
+    ADVANCE_TOKEN
+    ADVANCE_TOKEN
+  }
+  return true;
+}
+bool parse_var_declaration(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream) {
+  if (parser->current_token.type == IDENTIFIER_TOKEN) {
+    unsigned int current_string = sym_lookup(sym_table, parser->current_token.data.string.data);
+    if (current_string == parser->keyword_ids[10] || current_string == parser->keyword_ids[11]) {
+      ADVANCE_TOKEN
+      if (parser->current_token.type != IDENTIFIER_TOKEN) { return false; }
+      ADVANCE_TOKEN
+      if (!parse_optional_type(parser, buff, sym_table, input_stream)) { return false; }
+      ADVANCE_TOKEN
+      if (parser->current_token.type != ASSIGMENT_TOKEN) { return false; }
+      ADVANCE_TOKEN
+      //TODO: implement check for expression when they get implemented
+      return true;
+    }
+  }
+  return false;
+}
+bool parse_fun_args_rest(Parser_t* parser, Data_buff_t* buff, FILE* input_stream) {
+  if (parser->current_token.type == COMMA_TOKEN) {
+    ADVANCE_TOKEN
+    //TODO: implement check for expression when they get implemented
+    ADVANCE_TOKEN
+    if (!parse_fun_args_rest(parser, buff, input_stream)) { return false; }
+  }
+  return true;
+}
+bool parse_fun_args(Parser_t* parser, Data_buff_t* buff, FILE* input_stream) {
+  //TODO: implement check for expression when they get implemented
+  ADVANCE_TOKEN
+  if (!parse_fun_args_rest(parser, buff, input_stream)) { return false; }
+  return true;
+}
+bool parse_id_command_rest(Parser_t* parser, Data_buff_t* buff, FILE* input_stream) {
+  if (parser->next_token.type == ASSIGMENT_TOKEN) {
+    ADVANCE_TOKEN
+    //TODO: implement check for expression when they get implemented
+    return true;
+  }
+  if (parser->next_token.type == 29) {
+    ADVANCE_TOKEN
+    if (!parse_fun_args(parser, buff, input_stream)) { return false; }
+    ADVANCE_TOKEN
+    if (parser->current_token.type == CLOSING_BRACE_TOKEN) {
+      ADVANCE_TOKEN
+      return true;
+    }
+  }
+  return false;
+}
+bool parse_loop(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream) {
+  if (parser->current_token.type == IDENTIFIER_TOKEN) {
+    unsigned int current_string = sym_lookup(sym_table, parser->current_token.data.string.data);
+    if (current_string == parser->keyword_ids[12]) { //while
+      ADVANCE_TOKEN
+      //TODO: implement check for expression when they get implemented
+      ADVANCE_TOKEN
+      if (parser->current_token.type != IDENTIFIER_TOKEN) { return false; }
+      current_string = sym_lookup(sym_table, parser->current_token.data.string.data);
+      if (current_string != parser->keyword_ids[0]) { return false; }
+      ADVANCE_TOKEN
+      if (!parse_block(parser, NULL, buff, sym_table, input_stream)) { return false; }
+      return true;
+    }
+    if (current_string == parser->keyword_ids[17]) { //for
+      ADVANCE_TOKEN
+      if (parser->current_token.type != IDENTIFIER_TOKEN) { return false; }
+      ADVANCE_TOKEN
+      if (parser->current_token.type != LESS_THAN_TOKEN) { return false; }
+      ADVANCE_TOKEN
+      if (parser->current_token.type != MINUS_TOKEN) { return false; }
+      //TODO: implement check for expression when they get implemented
+      
+      if (!parse_block(parser, NULL, buff, sym_table, input_stream)) { return false; }
+      return true;
+    }
+  }
+  return false;
+}
+bool parse_optional_else(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream) {
+  if (parser->current_token.type == IDENTIFIER_TOKEN) {
+    unsigned int current_string = sym_lookup(sym_table, parser->current_token.data.string.data);
+    if (current_string != parser->keyword_ids[2]) { return false; }
+    ADVANCE_TOKEN
+    if (!parse_optional_semicolon(parser, buff, input_stream)) { return false; }
+    if (!parse_block(parser, NULL, buff, sym_table, input_stream)) { return false; }
+    return true;
+  }
+  return false;
+}
+bool parse_branching(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream) {
+  if (parser->current_token.type == IDENTIFIER_TOKEN) {
+    unsigned int current_string = sym_lookup(sym_table, parser->current_token.data.string.data);
+    if (current_string != parser->keyword_ids[3]) { return false; }
+    ADVANCE_TOKEN
+    //TODO: implement check for expression when they get implemented
+    ADVANCE_TOKEN
+    if (parser->current_token.type != IDENTIFIER_TOKEN) { return false; }
+    current_string = sym_lookup(sym_table, parser->current_token.data.string.data);
+    if (current_string != parser->keyword_ids[8]) { return false; }
+    ADVANCE_TOKEN
+    if (!parse_block(parser, NULL, buff, sym_table, input_stream)) { return false; }
+    if (!parse_optional_else(parser, buff, sym_table, input_stream)) { return false; }
+    return true;
+  }
+  return false;
+}
+bool parse_commands_rest(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream) {
+  if (parser->current_token.type == SEMICOLON_TOKEN) {
+    if (!parse_optional_semicolon(parser, buff, input_stream)) { return false; }
+    if (!parse_commands(parser, buff, sym_table, input_stream)) { return false; }
+  }
+  return true;
+}
+bool parse_current_command(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream) {
+  if (parser->current_token.type == IDENTIFIER_TOKEN) {
+    if (sym_lookup(sym_table, parser->current_token.data.string.data) == parser->keyword_ids[6]) { return true; } //TODO: should also check for an optional expression, add when expressions are implemented
+    if (parse_var_declaration(parser, buff, sym_table, input_stream)) { return true; }
+    if (parse_id_command_rest(parser, buff, input_stream)) { return true; }
+    if (parse_loop(parser, buff, sym_table, input_stream)) { return true; }
+    if (parse_branching(parser, buff, sym_table, input_stream)) { return true; }
+  }
+  return false;
+}
+bool parse_commands(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream) {
+  if (parser->current_token.type != UNIT_TOKEN) {
+    if (!parse_current_command(parser, buff, sym_table, input_stream)) { return false; }
+    if (!parse_commands_rest(parser, buff, sym_table, input_stream)) { return false; }
+  }
+  return true;
+}
+bool parse_block(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream) {
+  if (!parse_commands(parser, buff, sym_table, input_stream)) { return false; }
   return true;
 }
