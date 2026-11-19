@@ -33,6 +33,9 @@ Token_t get_token(FILE *in, Data_buff_t *data_buff) {
     }
   }
 
+  if (read_symbol == EOF)
+    return (Token_t){.type = EOF_TOKEN};
+
   previous_new_line = false;
 
   ungetc(read_symbol, in); // return read non space character to stdin
@@ -208,6 +211,10 @@ Token_t token_create(State_t state, Data_buff_t *data_buff, bool read_new_line,
 }
 
 void token_free(Token_t token) {
+  if (token.type != IDENTIFIER_TOKEN && token.type != STRING_TOKEN)
+    return;
   if (token.data.string.data != NULL)
     free(token.data.string.data);
+  token.data.string.data = NULL;
+  token.type = -1;
 }

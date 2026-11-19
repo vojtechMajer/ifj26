@@ -7,14 +7,17 @@
 
 #define EXTRA_ROWS_COLS_PT 4
 
-typedef enum {
+/*typedef enum {
+  NODE_INVALID,
   NODE_OPERATION,
   NODE_NUMBER,
   NODE_BLOCK,
   NODE_FUNCALL,
   NODE_FUN,
-  NODE_IDENTIFIER
-} Node_Type_t;
+  NODE_FUNLIST,
+  NODE_PARAM,
+  NODE_GROUPING
+} Node_Type_t;*/
 
 typedef enum {
   OP_ADD,
@@ -43,7 +46,7 @@ typedef enum {
   PTE_SUCCESS
 } Precedence_Table_Element_t;
 
-typedef struct {
+/*typedef struct {
   int value_int;
   double value_double;
   String_t value_identifier;
@@ -53,9 +56,10 @@ typedef struct Node {
   Node_Value_t value;
   Node_Type_t type;
   Operation_t operation;
+  bool is_main_fun;
   unsigned int child_count;
-  struct Node** children;
-} Node_t;
+  struct Node* children;
+} Node_t;*/
 
 //Indices of keyword ids in the sym table
 enum {
@@ -90,6 +94,7 @@ typedef struct {
   Token_t current_token;
   Token_t next_token;
   unsigned int keyword_ids[25];
+  unsigned int return_code;
 } Parser_t;
 
 //Precedence table implementation, consult the theoretical version for the row and column labels
@@ -125,14 +130,14 @@ static const Precedence_Table_Element_t precedence_table[OP_COUNT+EXTRA_ROWS_COL
  * @param child_count the amount of children the node should have
  * @returns true on success, false on failure
  */
-bool node_init(Node_t* node, Node_Type_t node_type, Node_Value_t value, Operation_t operation, unsigned int child_count);
+//bool node_init(Node_t* node, Node_Type_t node_type, Node_Value_t value, Operation_t operation, unsigned int child_count);
 
 /**
  * @brief Recursively frees the given AST node and its children
  * 
  * @param node pointer to the relevant node
  */
-void node_free(Node_t* node);
+//void node_free(Node_t* node);
 
 /**
  * @brief Checks if the given operation is a valid operation in IFJ26
@@ -158,10 +163,11 @@ bool init_parser(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FI
  * 
  * @param token_addr pointer to the location to store the token in
  * @param buff pointer to the data buffer
+ * @param return_code pointer to where the lexer error code should go
  * @param input_stream which input stream to use, should be stdin outside of tests
  * @returns true on success, false on failure
  */
-bool request_token(Token_t* token_addr, Data_buff_t* buff, FILE* input_stream);
+bool request_token(Token_t* token_addr, unsigned int* return_code, Data_buff_t* buff, FILE* input_stream);
 
 /**
  * @brief Advances the parser structure to the next token, i.e. makes the next token the current token and requests a new token for next token
@@ -203,7 +209,7 @@ bool parse_program(Parser_t* parser, sym_table_t* sym_table, Data_buff_t* buff, 
  * @param input_stream which input stream to use, should be stdin outside of tests
  * @returns true if parsed, false if parsing fails
  */
-bool parse_fun_list(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
+bool parse_fun_list(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
 
 /**
  * @brief Parses a function definition, corresponds to the rule definice_funkce -> je_main def id ( params ) typ_opt = blok
@@ -215,19 +221,19 @@ bool parse_fun_list(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table
  * @param input_stream which input stream to use, should be stdin outside of tests
  * @returns true if parsed, false if parsing fails
  */
-bool parse_fun_def(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
+bool parse_fun_def(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
 
 /**
  * @brief Parses the start of a function definition, roughly corresponds to the rule je_main -> @main | eps
  * 
  * @param parser pointer to the parser structure to use for processing
- * @param node pointer to the node representing this element
+ * @param node pointer to the node representing the function this is a part of
  * @param buff pointer to the data buffer
  * @param sym_table pointer to the sym table
  * @param input_stream which input stream to use, should be stdin outside of tests
  * @returns true if parsed, false if parsing fails
  */
-bool parse_fun_def_start(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
+bool parse_fun_def_start(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
 
 /**
  * @brief Parses the parameters of a function, corresponds to the rule params -> param rest_params | eps
@@ -239,7 +245,7 @@ bool parse_fun_def_start(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_
  * @param input_stream which input stream to use, should be stdin outside of tests
  * @returns true if parsed, false if parsing fails
  */
-bool parse_fun_params(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
+bool parse_fun_params(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
 
 /**
  * @brief Parses the rest of the parameters of a function, corresponds to the rule rest_params -> , param rest_params | eps
@@ -251,7 +257,7 @@ bool parse_fun_params(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_tab
  * @param input_stream which input stream to use, should be stdin outside of tests
  * @returns true if parsed, false if parsing fails
  */
-bool parse_fun_params_rest(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
+bool parse_fun_params_rest(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
 
 /**
  * @brief Parses a single function parameter, corresponds to the rule param -> id : type
@@ -263,7 +269,7 @@ bool parse_fun_params_rest(Parser_t* parser, Node_t* node, Data_buff_t* buff, sy
  * @param input_stream which input stream to use, should be stdin outside of tests
  * @returns true if parsed, false if parsing fails
  */
-bool parse_current_param(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
+bool parse_current_param(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
 
 /**
  * @brief Determines whether the type contained within the token is valid
@@ -337,6 +343,37 @@ bool parse_fun_args(Parser_t* parser, Data_buff_t* buff, FILE* input_stream);
  * @returns true if parsed, false if parsing fails
  */
 bool parse_id_command_rest(Parser_t* parser, Data_buff_t* buff, FILE* input_stream);
+
+/**
+ * @brief Parses an optional by, corresponds to the rule by_opt -> by hodnota | eps
+ * 
+ * @param parser pointer to the parser structure to use for processing
+ * @returns true if parsed, false if parsing fails
+ */
+bool parse_optional_by(Parser_t *parser);
+
+/**
+ * @brief Parses for loop range specs, corresponds to the rule range_spec -> to hodnota by_opt | range_spec -> until hodnota
+ * 
+ * @param parser pointer to the parser structure to use for processing
+ * @param buff pointer to the data buffer
+ * @param input_stream which input stream to use, should be stdin outside of tests
+ * @returns true if parsed, false if parsing fails
+ */
+bool parse_range_spec(Parser_t *parser, Data_buff_t *buff, FILE *input_stream);
+
+/**
+ * @brief Parses for loop guards, corresponds to the rule guards -> if hodnota guards | eps
+ * 
+ * @param parser pointer to the parser structure to use for processing
+ * @param buff pointer to the data buffer
+ * @param sym_table pointer to the sym table
+ * @param input_stream which input stream to use, should be stdin outside of tests
+ * @returns true if parsed, false if parsing fails
+ */
+bool parse_guards(Parser_t *parser, Data_buff_t *buff, sym_table_t *sym_table, FILE *input_stream);
+
+
 
 /**
  * @brief Parses a loop, supports both while and for, corresponds to the rule cyklus -> while hodnota do blok | for id <- hodnota range_spec guards do blok
@@ -413,7 +450,7 @@ bool parse_commands(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table,
  * @param sym_table pointer to the sym table
  * @returns true if parsed, false if parsing fails
  */
-bool parse_block(Parser_t* parser, Node_t* node, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
+bool parse_block(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream);
 
 #endif // __PARSER_H__
 

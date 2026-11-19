@@ -33,7 +33,7 @@ FILE* setup_test_input(Input_Choice_t choice) {
         fputs("n: Int, foo: Unit, bar: Boolean, lolrofl: Double, rofl: String, 20: 999", input);
     }
     if (choice == FOR_LOOP) {
-        fputs("for foo <- 1 until 5 do\n  print(foo+1)", input);
+        fputs("for foo <- 1 until 5 do\n  foo = foo + 1\nreturn foo", input);
     }
     
     rewind(input);
@@ -59,7 +59,7 @@ TEST test_parser_init(void) {
     ASSERT_EQ(value, true);
     ASSERT(parser.current_token.type == IDENTIFIER_TOKEN);
     ASSERT(parser.next_token.type == IDENTIFIER_TOKEN);
-    ASSERT_EQ(unit, parser.keyword_ids[9]);
+    ASSERT_EQ(unit, parser.keyword_ids[UNIT_IDX]);
 
     PASS();
 }
@@ -97,7 +97,7 @@ TEST test_fun_params(void) {
     sym_table_t* sym_table = sym_table_init(SYM_TABLE_DEFAULT_SIZE);
     bool init = init_parser(&parser, &buff, sym_table, input_stream);
 
-    bool value = parse_fun_params(&parser, NULL, &buff, sym_table, input_stream);
+    bool value = parse_fun_params(&parser, &buff, sym_table, input_stream);
 
     sym_table_free(sym_table);
     data_buff_free(&buff);
@@ -120,7 +120,7 @@ TEST test_fun_params_wrong(void) {
     sym_table_t* sym_table = sym_table_init(SYM_TABLE_DEFAULT_SIZE);
     bool init = init_parser(&parser, &buff, sym_table, input_stream);
 
-    bool value = parse_fun_params(&parser, NULL, &buff, sym_table, input_stream);
+    bool value = parse_fun_params(&parser, &buff, sym_table, input_stream);
 
     sym_table_free(sym_table);
     data_buff_free(&buff);
@@ -155,7 +155,7 @@ TEST test_for_loop(void) {
     PASS();
 }
 
-TEST test_fun_list(void) {
+TEST test_program(void) {
     FILE* input_stream = setup_test_input(INPUT_PROGRAM);
     if (input_stream == NULL) {
         FAILm("Input file creation error");
@@ -164,23 +164,19 @@ TEST test_fun_list(void) {
     Parser_t parser;
     Data_buff_t buff = data_buff_init(DATA_BUFF_BASE_CAP);
     sym_table_t* sym_table = sym_table_init(SYM_TABLE_DEFAULT_SIZE);
-    bool init = init_parser(&parser, &buff, sym_table, input_stream);
-    bool prologue = parse_program_prologue(&parser, sym_table, &buff, input_stream);
 
-    bool value = parse_fun_list(&parser, NULL, &buff, sym_table, input_stream);
+    bool value = parse_program(&parser, sym_table, &buff, input_stream);
 
     sym_table_free(sym_table);
     data_buff_free(&buff);
     fclose(input_stream);
 
-    ASSERT_EQ(init, true);
-    ASSERT_EQ(prologue, true);
     ASSERT_EQ(value, true);
 
     PASS();
 }
 
-TEST test_fun_list_wrong(void) {
+TEST test_program_wrong(void) {
     FILE* input_stream = setup_test_input(INPUT_PROGRAM_WRONG);
     if (input_stream == NULL) {
         FAILm("Input file creation error");
@@ -189,17 +185,13 @@ TEST test_fun_list_wrong(void) {
     Parser_t parser;
     Data_buff_t buff = data_buff_init(DATA_BUFF_BASE_CAP);
     sym_table_t* sym_table = sym_table_init(SYM_TABLE_DEFAULT_SIZE);
-    bool init = init_parser(&parser, &buff, sym_table, input_stream);
-    bool prologue = parse_program_prologue(&parser, sym_table, &buff, input_stream);
 
-    bool value = parse_fun_list(&parser, NULL, &buff, sym_table, input_stream);
+    bool value = parse_program(&parser, sym_table, &buff, input_stream);
 
     sym_table_free(sym_table);
     data_buff_free(&buff);
     fclose(input_stream);
 
-    ASSERT_EQ(init, true);
-    ASSERT_EQ(prologue, true);
     ASSERT_EQ(value, false);
 
     PASS();
@@ -211,8 +203,8 @@ SUITE(parser_suite) {
     RUN_TEST(test_fun_params);
     RUN_TEST(test_fun_params_wrong);
     RUN_TEST(test_for_loop);
-    RUN_TEST(test_fun_list);
-    RUN_TEST(test_fun_list_wrong);
+    RUN_TEST(test_program);
+    RUN_TEST(test_program_wrong);
 }
 
 GREATEST_MAIN_DEFS();
