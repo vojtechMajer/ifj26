@@ -34,7 +34,11 @@ typedef enum Token_Type_t {
   COMMA_TOKEN             = STATE_COMMA_F,
   SEMICOLON_TOKEN         = STATE_SEMICOLON_F,
   DOT_TOKEN               = STATE_DOUBLE_MISSING_DECIMAL_PART_DOT_F,
-  ASTERISK_TOKEN          = STATE_MULTIPLICATION_F
+  ASTERISK_TOKEN          = STATE_MULTIPLICATION_F,
+  AND_TOKEN               = STATE_AND_F,
+  OR_TOKEN                = STATE_OR_F,
+  NOT_TOKEN               = STATE_NOT_F,
+  EOF_TOKEN,
 } Token_Type_t;
 
 typedef struct String_t {

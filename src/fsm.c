@@ -41,6 +41,11 @@ State_t fsm_step(State_t curr_state, char symbol, int *num_comment_starts) {
     if (symbol == ',')
       return STATE_COMMA_F;
 
+    if (symbol == '&')
+      return STATE_AND_0;
+    if (symbol == '|')
+      return STATE_OR_0;
+
     if (symbol == '_')
       return STATE_UNDERSCORE;
     if (isdigit(symbol))
@@ -57,7 +62,7 @@ State_t fsm_step(State_t curr_state, char symbol, int *num_comment_starts) {
     if (symbol == '>')
       return STATE_MORE_THAN_F;
     if (symbol == '!')
-      return STATE_NOT_EQUAL_UNFINISHED;
+      return STATE_NOT_F;
     if (symbol == '+')
       return STATE_PLUS_F;
     if (symbol == '*')
@@ -84,6 +89,16 @@ State_t fsm_step(State_t curr_state, char symbol, int *num_comment_starts) {
   case STATE_LINE_STRING_1:
     if (symbol == '\\' || symbol == 'n' || symbol == 't' || symbol == 'r')
       return STATE_LINE_STRING_0;
+    return STATE_ERROR;
+
+  case STATE_OR_0:
+    if (symbol == '|')
+      return STATE_OR_F;
+    return STATE_ERROR;
+
+  case STATE_AND_0:
+    if (symbol == '&')
+      return STATE_AND_F;
     return STATE_ERROR;
 
   case STATE_LINE_STRING_F:
@@ -170,7 +185,7 @@ State_t fsm_step(State_t curr_state, char symbol, int *num_comment_starts) {
       return STATE_MORE_THAN_EQUALS_F;
     return STATE_ERROR;
 
-  case STATE_NOT_EQUAL_UNFINISHED:
+  case STATE_NOT_F:
     if (symbol == '=')
       return STATE_NOT_EQUALS_F;
     return STATE_ERROR;
