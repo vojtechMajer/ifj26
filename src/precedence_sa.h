@@ -1,0 +1,174 @@
+#ifndef __PRECEDENCE_SA_H__
+#define __PRECEDENCE_SA_H__
+
+#include "scanner.h"
+#include "symtable.h"
+#include <stdbool.h>
+#include <stdio.h>
+
+#define PSA_STACK_CAPACITY 512
+
+typedef enum Precedence_Table_Element_t {
+  PTE_EMPTY,
+  PTE_LESSER,
+  PTE_GREATER,
+  PTE_EQUAL,
+  PTE_SUCCESS
+} Precedence_Table_Element_t;
+
+typedef enum Stack_Symbol_Kind_t {
+  PSA_TERMINAL,     // scanner token (operator, bracket, identificator, literal)
+  PSA_NON_TERMINAL, // non Terminal E (reduced Expression)
+  PSA_HANDLE_START, // mark start expression '<'
+  PSA_DOLLAR        // stack bottom '$'
+} Stack_Symbol_Kind_t;
+
+typedef enum PT_Index_t {
+  PT_UNARY_NEG     = 0,  // unary -
+  PT_AND           = 1,  // &&
+  PT_OR            = 2,  // ||
+  PT_UNARY_NOT     = 3,  // !
+  PT_MUL           = 4,  // *
+  PT_DIV           = 5,  // /
+  PT_ADD           = 6,  // +
+  PT_SUB           = 7,  // binary -
+  PT_LT            = 8,  // <
+  PT_GT            = 9,  // >
+  PT_LE            = 10, // <=
+  PT_GE            = 11, // >=
+  PT_EQ            = 12, // ==
+  PT_NEQ           = 13, // !=
+  PT_OPERAND       = 14, // id, int, double, string, unit
+  PT_OPENING_BRACE = 15, // (
+  PT_CLOSING_BRACE = 16, // )
+  PT_DOLLAR        = 17, // $ (end of expression)
+  PT_COUNT         = 18
+} PT_Index_t;
+
+typedef struct Stack_Item_t {
+  Stack_Symbol_Kind_t symbol_type;
+  union {
+    Token_t token;        // token data for terminals PSA_TERMINAL 
+    sym_type_t expr_type; // expression type for non terminals E 
+                          // e.g. 3(INT) + 3(INT) -> E(INT)
+  } data;
+} Stack_Item_t;
+
+typedef struct Stack_t {
+  Stack_Item_t data[PSA_STACK_CAPACITY];
+  int top;
+} Stack_t;
+
+/**
+ * @brief Pushes terminal or non-terminal item onto the stack
+ *
+ * @param stack
+ * @param item terminal/non-terminal
+ * @return int 0 on success, -1 if stack is full
+ */
+int psa_stack_push(Stack_t *stack, Stack_Item_t item);
+
+/**
+ * @brief Pushes $ stack bottom symbol to an empty stack
+ *
+ * @param stack
+ */
+void psa_stack_init(Stack_t *stack);
+
+/**
+ * @brief Returns index of the first terminal on stack from top to bottom
+ *
+ * @param stack
+ * @return int index if found, -1 if not
+ */
+int psa_stack_top(Stack_t *stack);
+
+/**
+ * @brief Frees all tokens stored in stack
+ *
+ * @param stack
+ */
+void psa_stack_free(Stack_t *stack);
+
+/**
+ * @brief Inserts < after the topmost terminal
+ *
+ * @param stack
+ * @param terminal_index index of top terminal
+ * @return int -1 on error, 0 on success
+ */
+int psa_insert_handle_start(Stack_t *stack, int terminal_index);
+
+/**
+ * @brief Maps token to row/column index in the precedence table
+ *
+ * @param token token from scanner
+ * @param sym_table symbol table for distinguishing keywords from identifiers
+ * @param is_unary distinguishes unary minus from binary minus
+ * @param open_braces_count number of currently unclosed '(' inside the expression
+ * @return PT_Index_t index into precedence table
+ */
+PT_Index_t psa_token_to_ptable_index(const Token_t *token, sym_table_t *sym_table,
+                                 bool is_unary, int open_braces_count);
+
+/**
+ * @brief Implementation of precedence syntax and semantic analysis for expressions
+ *
+ * @param in input stream
+ * @param data_buff initialized data_buff
+ * @param sym_table initialized symbol table
+ * @param curr_token first token read by parser; on success holds first token after expression
+ * @return int -1 on syntax/semantic error, 0 on success
+ */
+int psa(FILE *in, Data_buff_t *data_buff, sym_table_t *sym_table,
+        Token_t *curr_token);
+
+/**
+ * @brief Reduces handle on top of the stack and checks operand types
+ *
+ * @param stack
+ * @param sym_table symbol table for identifier lookup
+ * @return int 0 on success, -1 on syntax or type error
+ */
+int psa_reduce(Stack_t *stack, sym_table_t *sym_table);
+
+/**
+ * @brief Reads next token and skips inline comments
+ *
+ * @param in
+ * @param data_buff
+ * @return Token_t
+ */
+Token_t psa_next_token(FILE *in, Data_buff_t *data_buff);
+
+
+/**
+ * @brief is numeric
+ * 
+ * @param type 
+ * @return true  if INT, DOUBLE or ANY
+ * @return false otherwise
+ */
+bool psa_is_numeric_type(sym_type_t type);
+
+/**
+ * @brief evaluates type of expression left_type op right_type
+ * 
+ * @param op operaction such as +,*, <, == ...
+ * @param left_type left operand type (INT, BOOL, ...)
+ * @param right_type right operand (INT, BOOL, ...)
+ * @return sym_type_t 
+ */
+sym_type_t psa_eval_expression_type(Token_Type_t op, sym_type_t left_type,
+                                       sym_type_t right_type);
+
+/**
+ * @brief frees allocated token data from stack
+ * 
+ * @param stack 
+ * @param curr_token 
+ * @return int -1 error
+ */
+int psa_error_cleanup(Stack_t *stack, Token_t *curr_token);
+
+#endif // __PRECEDENCE_SA_H__
