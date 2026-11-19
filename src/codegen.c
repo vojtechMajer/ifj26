@@ -39,7 +39,7 @@ static void emit3(FILE *out, char *name, Operand d, Operand a, Operand b)
     fprintf(out, "\n");
 }
 
-static bool is_builtin(const char *name)                       // pomocna funkcia na OPR_FUNC
+static bool is_builtin(const char *name)         // pomocna funkcia na OPR_FUNC, zistuje ci je funkcia jedna zo vstavanych
 {
     static char *names[] = {"print", "readLine", "readInt", "readDouble", "toStr", "toInt", "strLength", "subStr", "ord", "chr"};
     for(int i = 0; i < (int)(sizeof(names) / sizeof(names[0])); i++)
@@ -73,7 +73,8 @@ static void gen_builtins_readLine(FILE *out)
 static void gen_builtins_print(FILE *out)
 {
     fprintf(out, "LABEL $print\n");
-    fprintf(out, "CREATEFRAME\nPUSHFRAME\n");
+    fprintf(out, "CREATEFRAME\n");
+    fprintf(out, "PUSHFRAME\n");
     fprintf(out, "DEFVAR LF@v\n");
     fprintf(out, "DEFVAR LF@t\n");
     fprintf(out, "POPS LF@v\n");
@@ -287,14 +288,16 @@ void operand_print(FILE *out, Operand o)
             break;
         case OPR_NONE:
             break;
-        case OPR_STR:
+        case OPR_STR:                                                               // cyklus pre escape sekvenciu
             fprintf(out, "string@");
-            for (const unsigned char *p = (const unsigned char *)o.v.s; *p; p++)
+            for (const unsigned char *p = (const unsigned char *)o.v.s; *p; p++)    // prejde po znaku
             {
-                if (*p <= 32 || *p == 35 || *p == 92)
+                if (*p <= 32 ||                                                     // neviditelne znaky
+                    *p == 35 ||                                                     // #(komentar)
+                    *p == 92)                                                       // "\"
                 {
-                    fprintf(out, "\\%03d", *p);
-                } else
+                    fprintf(out, "\\%03d", *p);                                     // vypise desiatkovo na 3 cifry
+                } else                                                              // napr 32(medzera) -> \032
                 {
                     fputc(*p, out);
                 }
@@ -315,15 +318,14 @@ void operand_print(FILE *out, Operand o)
     }
 }
 
-
-typedef struct {
+typedef struct {                                                    // zapisuje premenne aby sa premenne nedefinovali dvakrat
     OperandKind kind;
     int id;
     const char *name;
     int scope_id;
 } Seen;
 
-static void def_once(FILE *out, Operand o, Seen *seen, int *count)
+static void def_once(FILE *out, Operand o, Seen *seen, int *count)  // define once
 {
     if(o.kind != OPR_VAR && o.kind != OPR_TEMP)
     {
