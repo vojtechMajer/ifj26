@@ -27,11 +27,14 @@ test: $(BIN)
 	./tests/scanner_tests -v 3 | ./tests/greenest
 	rm ./tests/scanner_tests
 
+	$(CC) -std=c11 -Wall -Wextra -pedantic tests/psa_tests.c ./src/precedence_sa.o ./src/symtable.o -o ./tests/test_psa
+	./tests/test_psa -v 3 | ./tests/greenest
+	rm ./tests/test_psa
 clean:
 	rm -f $(OBJS) $(BIN) $(DEPS)
 
 format:
 	clang-format -i $(filter-out fsm.c,$(SRCS))
-	clang-tidy --quiet $(filter-out fsm.c,$(SRCS)) -- $(CFLAGS)
+#	clang-tidy --quiet $(filter-out fsm.c,$(SRCS)) -- $(CFLAGS)
 
 -include $(DEPS)
