@@ -6,6 +6,7 @@
 
 #include "parser.h"
 #include "symtable.h"
+#include "scanner.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,78 +21,6 @@
   if (!advance_token(parser, buff, input_stream)) {                            \
     return false;                                                              \
   }
-
-bool is_operation_valid(Operation_t operation) {
-  switch (operation) {
-  case OP_ADD:
-  case OP_SUBTRACT:
-  case OP_MULTIPLY:
-  case OP_DIVIDE:
-  case OP_LESSER:
-  case OP_GREATER:
-  case OP_LESSER_OR_EQUAL:
-  case OP_GREATER_OR_EQUAL:
-  case OP_EQUALS:
-  case OP_NOT_EQUALS:
-  case OP_NEGATE:
-  case OP_LOGICAL_NOT:
-  case OP_LOGICAL_OR:
-  case OP_LOGICAL_AND:
-    return true;
-  default:
-    return false;
-  }
-}
-
-/*bool node_init(Node_t *node, Node_Type_t node_type, Node_Value_t value,
-               Operation_t operation, unsigned int child_count) {
-  if (node == NULL) {
-    return false;
-  }
-
-  node->type = node_type;
-  node->value = value;
-  node->children = NULL;
-  node->child_count = child_count;
-
-  if (node_type == NODE_OPERATION) {
-    if (is_operation_valid(operation)) {
-      node->operation = operation;
-    } else {
-      fprintf(stderr, "Attempted to assign invalid operation to AST node\n");
-      return false;
-    }
-  } else {
-    node->operation = OP_NONE;
-  }
-
-  if (child_count == 0) {
-    node->children = NULL;
-    return true;
-  }
-  node->children = calloc(child_count, sizeof(Node_t));
-  if (node->children == NULL) {
-    return false;
-  }
-  return true;
-}
-
-void node_free(Node_t *node) {
-  if (node == NULL) {
-    return;
-  }
-  if (node->children != NULL) {
-    for (int i = 0; i < node->child_count; i++) {
-      node_free(&node->children[i]);
-    }
-  }
-  if (node->type == NODE_PARAM) {
-    free(node->value.value_identifier.data);
-  }
-  free(node->children);
-  node->children = NULL;
-  node->child_count = 0;
-}*/
 
 bool init_parser(Parser_t *parser, Data_buff_t *buff, sym_table_t *sym_table,
                  FILE *input_stream) {

@@ -12,7 +12,7 @@ NOT_DOCS := $(filter-out %.tex, $(wildcard $(DOCS_DIR)/*))
 
 CFLAGS   := -g -std=c11 -Wall -Werror -Wpedantic -MMD -MP
 
-.PHONY: all clean format
+.PHONY: all clean format test
 
 all: $(BIN)
 
@@ -22,7 +22,9 @@ $(BIN): $(OBJS)
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
-test: $(BIN)
+test: $(BIN) test_scanner test_parser
+
+test_scanner: $(BIN)
 	$(CC) -g -Wall -Werror -pedantic tests/fsm_lexical_units.c src/fsm.o  -o ./tests/fsm_test
 	./tests/fsm_test -v 3 | ./tests/greenest
 	rm ./tests/fsm_test
@@ -36,12 +38,15 @@ test_parser: $(BIN)
 	./tests/parser_test -v 3 | ./tests/greenest
 	rm ./tests/parser_test
 
+	$(CC) -std=c11 -Wall -Wextra -pedantic tests/psa_tests.c ./src/precedence_sa.o ./src/symtable.o -o ./tests/test_psa
+	./tests/test_psa -v 3 | ./tests/greenest
+	rm ./tests/test_psa
 clean:
 	rm -f $(OBJS) $(BIN) $(DEPS)
 
 format:
 	clang-format -i $(filter-out fsm.c,$(SRCS))
-	clang-tidy --quiet $(filter-out fsm.c,$(SRCS)) -- $(CFLAGS)
+#	clang-tidy --quiet $(filter-out fsm.c,$(SRCS)) -- $(CFLAGS)
 
 docs:
 	latexmk -cd -pdf $(DOC_MAIN)
