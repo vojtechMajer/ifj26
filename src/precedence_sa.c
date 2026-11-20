@@ -7,81 +7,125 @@
 
 #include "precedence_sa.h"
 
-//The contents of this variable were filled using AI, consult the bottom of the file for details
+// The contents of this variable were filled using AI, consult the bottom of the
+// file for details
 static const Precedence_Table_Element_t precedence_table[PT_COUNT][PT_COUNT] = {
-  {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER},
-  {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER},
-  {PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER},
-  {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER},
-  {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER},
-  {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER},
-  {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER},
-  {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER},
-  {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER},
-  {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER},
-  {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER},
-  {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER},
-  {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER},
-  {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER},
-  {PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_EMPTY, PTE_EMPTY, PTE_GREATER, PTE_GREATER},
-  {PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_EQUAL, PTE_EMPTY},
-  {PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_EMPTY, PTE_EMPTY, PTE_GREATER, PTE_GREATER},
-  {PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_EMPTY, PTE_SUCCESS}
-};
+    {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_GREATER, PTE_GREATER,
+     PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER,
+     PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_GREATER,
+     PTE_GREATER},
+    {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER,
+     PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER,
+     PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER},
+    {PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER,
+     PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER,
+     PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER},
+    {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_GREATER, PTE_GREATER,
+     PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER,
+     PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_GREATER,
+     PTE_GREATER},
+    {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_GREATER, PTE_GREATER,
+     PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER,
+     PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_GREATER,
+     PTE_GREATER},
+    {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_GREATER, PTE_GREATER,
+     PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER,
+     PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_GREATER,
+     PTE_GREATER},
+    {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER,
+     PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER,
+     PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_GREATER,
+     PTE_GREATER},
+    {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER,
+     PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER,
+     PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_GREATER,
+     PTE_GREATER},
+    {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER,
+     PTE_LESSER, PTE_LESSER, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY,
+     PTE_EMPTY, PTE_EMPTY, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER},
+    {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER,
+     PTE_LESSER, PTE_LESSER, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY,
+     PTE_EMPTY, PTE_EMPTY, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER},
+    {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER,
+     PTE_LESSER, PTE_LESSER, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY,
+     PTE_EMPTY, PTE_EMPTY, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER},
+    {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER,
+     PTE_LESSER, PTE_LESSER, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY,
+     PTE_EMPTY, PTE_EMPTY, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER},
+    {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER,
+     PTE_LESSER, PTE_LESSER, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY,
+     PTE_EMPTY, PTE_EMPTY, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER},
+    {PTE_LESSER, PTE_GREATER, PTE_GREATER, PTE_LESSER, PTE_LESSER, PTE_LESSER,
+     PTE_LESSER, PTE_LESSER, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY, PTE_EMPTY,
+     PTE_EMPTY, PTE_EMPTY, PTE_LESSER, PTE_LESSER, PTE_GREATER, PTE_GREATER},
+    {PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER,
+     PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER,
+     PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_EMPTY, PTE_EMPTY,
+     PTE_GREATER, PTE_GREATER},
+    {PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER,
+     PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER,
+     PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_EQUAL, PTE_EMPTY},
+    {PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER,
+     PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER,
+     PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_GREATER, PTE_EMPTY, PTE_EMPTY,
+     PTE_GREATER, PTE_GREATER},
+    {PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER,
+     PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER,
+     PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_LESSER, PTE_EMPTY, PTE_SUCCESS}};
 
 bool psa_is_numeric_type(sym_type_t type) {
   return type == INT || type == DOUBLE || type == ANY;
 }
 
 sym_type_t psa_eval_expression_type(Token_Type_t op, sym_type_t left_type,
-                                       sym_type_t right_type) {
+                                    sym_type_t right_type) {
   switch (op) {
 
-    // check if both sides are NUMERIC
-    case PLUS_TOKEN:
-    case MINUS_TOKEN:
-    case MULTIPLICATION_TOKEN:
-    case DIVISION_TOKEN:
-      if (!psa_is_numeric_type(left_type) || !psa_is_numeric_type(right_type))
-        return FAILED;
-      if (left_type == ANY || right_type == ANY)
-        return ANY;
-      if (left_type == DOUBLE || right_type == DOUBLE)
-        return DOUBLE;
-      return INT;
+  // check if both sides are NUMERIC
+  case PLUS_TOKEN:
+  case MINUS_TOKEN:
+  case MULTIPLICATION_TOKEN:
+  case DIVISION_TOKEN:
+    if (!psa_is_numeric_type(left_type) || !psa_is_numeric_type(right_type))
+      return FAILED;
+    if (left_type == ANY || right_type == ANY)
+      return ANY;
+    if (left_type == DOUBLE || right_type == DOUBLE)
+      return DOUBLE;
+    return INT;
 
-    case LESS_THAN_TOKEN:
-    case MORE_THAN_TOKEN:
-    case LESS_THAN_EQUALS_TOKEN:
-    case MORE_THAN_EQUALS_TOKEN:
-      // int relace int -> return bool
-      if (psa_is_numeric_type(left_type) && psa_is_numeric_type(right_type))
-        return BOOL;
+  case LESS_THAN_TOKEN:
+  case MORE_THAN_TOKEN:
+  case LESS_THAN_EQUALS_TOKEN:
+  case MORE_THAN_EQUALS_TOKEN:
+    // int relace int -> return bool
+    if (psa_is_numeric_type(left_type) && psa_is_numeric_type(right_type))
+      return BOOL;
     return FAILED;
 
-    case EQUALS_TOKEN:
-    case NOT_EQUALS_TOKEN:
-      if (left_type == FAILED || right_type == FAILED ||
-          left_type == KEYWORD || right_type == KEYWORD) {
-        return FAILED;
-      }
-      if (left_type == ANY || right_type == ANY || left_type == right_type)
-        return BOOL;
-      // relation int == double -> bool
-      if (psa_is_numeric_type(left_type) && psa_is_numeric_type(right_type))
-        return BOOL;
+  case EQUALS_TOKEN:
+  case NOT_EQUALS_TOKEN:
+    if (left_type == FAILED || right_type == FAILED || left_type == KEYWORD ||
+        right_type == KEYWORD) {
       return FAILED;
+    }
+    if (left_type == ANY || right_type == ANY || left_type == right_type)
+      return BOOL;
+    // relation int == double -> bool
+    if (psa_is_numeric_type(left_type) && psa_is_numeric_type(right_type))
+      return BOOL;
+    return FAILED;
 
-    case AND_TOKEN:
-    case OR_TOKEN:
-      if ((left_type == BOOL || left_type == ANY) &&
-          (right_type == BOOL || right_type == ANY)) {
-        return BOOL;
-      }
-      return FAILED;
+  case AND_TOKEN:
+  case OR_TOKEN:
+    if ((left_type == BOOL || left_type == ANY) &&
+        (right_type == BOOL || right_type == ANY)) {
+      return BOOL;
+    }
+    return FAILED;
 
-    default:
-      return FAILED;
+  default:
+    return FAILED;
   }
 }
 
@@ -129,13 +173,15 @@ int psa_insert_handle_start(Stack_t *stack, int terminal_index) {
     return -1;
   }
 
-  // there can only be one non terminal E above terminal 
+  // there can only be one non terminal E above terminal
   if (terminal_index + 1 < stack->top)
-    stack->data[terminal_index + 2] = stack->data[terminal_index + 1]; // shift nonterminal above terminal by 1 to make space for <
+    stack->data[terminal_index + 2] =
+        stack->data[terminal_index + 1]; // shift nonterminal above terminal by
+                                         // 1 to make space for <
   //     * insert '<' here (terminal_index+1)
   //     | * terminal_index + 2
   //     | |
-  // E +   E      |Handle: * 3 |  
+  // E +   E      |Handle: * 3 |
   stack->data[terminal_index + 1].symbol_type = PSA_HANDLE_START;
   stack->top++;
   return 0;
@@ -154,9 +200,9 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table) {
   if (expression_start_index == -1)
     return -1;
 
-  // reduction size 
+  // reduction size
   // 0 1 2 3 4
-  // < E + E > -> 3 = (4-1) - 0  
+  // < E + E > -> 3 = (4-1) - 0
   int rhs_len = (stack->top - 1) - expression_start_index;
 
   // type of non-terminal E e.g. 4 + 4 -> E(INT) + E(INT) -> E(INT)
@@ -169,51 +215,53 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table) {
       return -1;
 
     switch (operand_sym->data.token.type) {
-      case INTEGER_TOKEN:
-        result_type = INT;
-        break;
+    case INTEGER_TOKEN:
+      result_type = INT;
+      break;
 
-      case DOUBLE_TOKEN:
-        result_type = DOUBLE;
-        break;
+    case DOUBLE_TOKEN:
+      result_type = DOUBLE;
+      break;
 
-      case UNIT_TOKEN:
-        result_type = UNIT;
-        break;
+    case UNIT_TOKEN:
+      result_type = UNIT;
+      break;
 
-      case STRING_TOKEN:
-        result_type = STRING;
-        token_free(operand_sym->data.token);
-        break;
+    case STRING_TOKEN:
+      result_type = STRING;
+      token_free(operand_sym->data.token);
+      break;
 
-      case IDENTIFIER_TOKEN: {
-        const char *id_name = operand_sym->data.token.data.string.data;
-        if (id_name == NULL)
-          return -1;
-
-        unsigned int key = sym_lookup(sym_table, id_name);
-        if (!is_key_valid(sym_table, key))
-          return -1; // Undeclared identificator
-        if (sym_get_arg_count(sym_table, key) != -1)
-          return -1; // function call --> return to parser i guess
-        if (!sym_get_initilized(sym_table, key))
-          return -1; // uninitialized variable
-
-        result_type = sym_get_type_t(sym_table, key);
-        if (result_type == FAILED || result_type == KEYWORD)
-          return -1;
-
-        token_free(operand_sym->data.token);
-        break;
-      }
-
-      default:
+    case IDENTIFIER_TOKEN: {
+      const char *id_name = operand_sym->data.token.data.string.data;
+      if (id_name == NULL)
         return -1;
+
+      unsigned int key = sym_lookup(sym_table, id_name);
+      if (!is_key_valid(sym_table, key))
+        return -1; // Undeclared identificator
+      if (sym_get_arg_count(sym_table, key) != -1)
+        return -1; // function call --> return to parser i guess
+      if (!sym_get_initilized(sym_table, key))
+        return -1; // uninitialized variable
+
+      result_type = sym_get_type_t(sym_table, key);
+      if (result_type == FAILED || result_type == KEYWORD)
+        return -1;
+
+      token_free(operand_sym->data.token);
+      break;
+    }
+
+    default:
+      return -1;
     }
   } else if (rhs_len == 2) {
     // Rule: E -> -E | !E
-    Stack_Item_t *operation_sym = &stack->data[expression_start_index + 1]; // operation ! or -
-    Stack_Item_t *operand_sym = &stack->data[expression_start_index + 2]; // operand 
+    Stack_Item_t *operation_sym =
+        &stack->data[expression_start_index + 1]; // operation ! or -
+    Stack_Item_t *operand_sym =
+        &stack->data[expression_start_index + 2]; // operand
 
     if (operation_sym->symbol_type != PSA_TERMINAL ||
         operand_sym->symbol_type != PSA_NON_TERMINAL) {
@@ -223,7 +271,7 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table) {
     sym_type_t operand_type = operand_sym->data.expr_type;
     if (operation_sym->data.token.type == MINUS_TOKEN) {
       // Operand is numeric
-      if (!psa_is_numeric_type(operand_type)) 
+      if (!psa_is_numeric_type(operand_type))
         return -1;
       result_type = operand_type;
     } else if (operation_sym->data.token.type == NOT_TOKEN) {
@@ -236,12 +284,12 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table) {
     }
   } else if (rhs_len == 3) {
     //          || E op E          ||  ( E )
-    //symbol 1. || non-terminal E  ||  (
-    //symbol 2. || op terminal     ||  non terminal E
-    //symbol 3. || non-terminal E  ||  )
-    Stack_Item_t *first_sym = &stack->data[expression_start_index + 1];  
-    Stack_Item_t *second_sym = &stack->data[expression_start_index + 2]; 
-    Stack_Item_t *third_sym = &stack->data[expression_start_index + 3];  
+    // symbol 1. || non-terminal E  ||  (
+    // symbol 2. || op terminal     ||  non terminal E
+    // symbol 3. || non-terminal E  ||  )
+    Stack_Item_t *first_sym = &stack->data[expression_start_index + 1];
+    Stack_Item_t *second_sym = &stack->data[expression_start_index + 2];
+    Stack_Item_t *third_sym = &stack->data[expression_start_index + 3];
 
     if (first_sym->symbol_type == PSA_TERMINAL &&
         first_sym->data.token.type == OPENING_BRACE_TOKEN &&
@@ -254,14 +302,14 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table) {
                second_sym->symbol_type == PSA_TERMINAL &&
                third_sym->symbol_type == PSA_NON_TERMINAL) {
       // Rule: E -> E op E
-      PT_Index_t op_index =
-        psa_token_to_ptable_index(&second_sym->data.token, sym_table, false, 1);
+      PT_Index_t op_index = psa_token_to_ptable_index(&second_sym->data.token,
+                                                      sym_table, false, 1);
       if (op_index < PT_AND || op_index > PT_NEQ || op_index == PT_UNARY_NOT)
         return -1;
 
       result_type = psa_eval_expression_type(second_sym->data.token.type,
-                                         first_sym->data.expr_type,
-                                         third_sym->data.expr_type);
+                                             first_sym->data.expr_type,
+                                             third_sym->data.expr_type);
       if (result_type == FAILED)
         return -1;
     } else {
@@ -272,10 +320,8 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table) {
   }
 
   stack->top = expression_start_index;
-  return psa_stack_push(
-    stack,
-    (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
-                   .data.expr_type = result_type});
+  return psa_stack_push(stack, (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
+                                              .data.expr_type = result_type});
 }
 
 Token_t psa_next_token(FILE *in, Data_buff_t *data_buff) {
@@ -286,73 +332,75 @@ Token_t psa_next_token(FILE *in, Data_buff_t *data_buff) {
   return token;
 }
 
-PT_Index_t psa_token_to_ptable_index(const Token_t *token, sym_table_t *sym_table,
-                                 bool is_unary, int open_braces_count) {
+PT_Index_t psa_token_to_ptable_index(const Token_t *token,
+                                     sym_table_t *sym_table, bool is_unary,
+                                     int open_braces_count) {
   switch (token->type) {
-    case PLUS_TOKEN:
-      return PT_ADD;
-    case MINUS_TOKEN:
-      return is_unary ? PT_UNARY_NEG : PT_SUB;
-    case MULTIPLICATION_TOKEN:
-      return PT_MUL;
-    case DIVISION_TOKEN:
-      return PT_DIV;
-    case LESS_THAN_TOKEN:
-      return PT_LT;
-    case MORE_THAN_TOKEN:
-      return PT_GT;
-    case LESS_THAN_EQUALS_TOKEN:
-      return PT_LE;
-    case MORE_THAN_EQUALS_TOKEN:
-      return PT_GE;
-    case EQUALS_TOKEN:
-      return PT_EQ;
-    case NOT_EQUALS_TOKEN:
-      return PT_NEQ;
-    case OPENING_BRACE_TOKEN:
-      return PT_OPENING_BRACE;
-    case AND_TOKEN:
-      return PT_AND;
-    case OR_TOKEN:
-      return PT_OR;
-    case NOT_TOKEN:
-      return PT_UNARY_NOT;
-    case CLOSING_BRACE_TOKEN:
-      return (open_braces_count > 0) ? PT_CLOSING_BRACE : PT_DOLLAR;
+  case PLUS_TOKEN:
+    return PT_ADD;
+  case MINUS_TOKEN:
+    return is_unary ? PT_UNARY_NEG : PT_SUB;
+  case MULTIPLICATION_TOKEN:
+    return PT_MUL;
+  case DIVISION_TOKEN:
+    return PT_DIV;
+  case LESS_THAN_TOKEN:
+    return PT_LT;
+  case MORE_THAN_TOKEN:
+    return PT_GT;
+  case LESS_THAN_EQUALS_TOKEN:
+    return PT_LE;
+  case MORE_THAN_EQUALS_TOKEN:
+    return PT_GE;
+  case EQUALS_TOKEN:
+    return PT_EQ;
+  case NOT_EQUALS_TOKEN:
+    return PT_NEQ;
+  case OPENING_BRACE_TOKEN:
+    return PT_OPENING_BRACE;
+  case AND_TOKEN:
+    return PT_AND;
+  case OR_TOKEN:
+    return PT_OR;
+  case NOT_TOKEN:
+    return PT_UNARY_NOT;
+  case CLOSING_BRACE_TOKEN:
+    return (open_braces_count > 0) ? PT_CLOSING_BRACE : PT_DOLLAR;
 
-    case IDENTIFIER_TOKEN:
-      // If keyword end expression
-      if (sym_table != NULL && token->data.string.data != NULL) {
-        unsigned int key = sym_lookup(sym_table, token->data.string.data);
-        if (is_key_valid(sym_table, key) &&
-            sym_get_type_t(sym_table, key) == KEYWORD) {
-          return PT_DOLLAR; // end of expression
-        }
+  case IDENTIFIER_TOKEN:
+    // If keyword end expression
+    if (sym_table != NULL && token->data.string.data != NULL) {
+      unsigned int key = sym_lookup(sym_table, token->data.string.data);
+      if (is_key_valid(sym_table, key) &&
+          sym_get_type_t(sym_table, key) == KEYWORD) {
+        return PT_DOLLAR; // end of expression
       }
-      return PT_OPERAND;
+    }
+    return PT_OPERAND;
 
-    case INTEGER_TOKEN:
-    case DOUBLE_TOKEN:
-    case STRING_TOKEN:
-    case UNIT_TOKEN:
-      return PT_OPERAND;
+  case INTEGER_TOKEN:
+  case DOUBLE_TOKEN:
+  case STRING_TOKEN:
+  case UNIT_TOKEN:
+    return PT_OPERAND;
 
-    default:
-      return PT_DOLLAR;
+  default:
+    return PT_DOLLAR;
   }
 }
 
-int psa(FILE *in, Data_buff_t *data_buff, sym_table_t *sym_table,
-        Token_t *curr_token) {
-  if (in == NULL || data_buff == NULL || sym_table == NULL ||
-      curr_token == NULL) {
+int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,
+        FILE *input_stream) {
+  if (parser == NULL || data_buff == NULL || sym_table == NULL) {
     return -1;
   }
 
-  while (curr_token->type == COMMENT_SPACE_TOKEN) {
-    *curr_token = get_token(in, data_buff);
+  while (parser->current_token.type == COMMENT_SPACE_TOKEN) {
+    if (!advance_token(parser, data_buff, input_stream)) {
+      return -1;
+    }
   }
-  
+
   Stack_t stack;
   psa_stack_init(&stack);
 
@@ -360,112 +408,120 @@ int psa(FILE *in, Data_buff_t *data_buff, sym_table_t *sym_table,
   int open_braces_count = 0;
 
   while (true) {
-    if (curr_token->type == INVALID_TOKEN || curr_token->type == MEMORY_ERROR)
-      return psa_error_cleanup(&stack, curr_token);
+    if (parser->current_token.type == INVALID_TOKEN ||
+        parser->current_token.type == MEMORY_ERROR)
+      return psa_error_cleanup(&stack, &parser->current_token);
 
     int top_terminal_index = psa_stack_top(&stack);
     if (top_terminal_index == -1)
-      return psa_error_cleanup(&stack, curr_token);
+      return psa_error_cleanup(&stack, &parser->current_token);
 
     Stack_Item_t top_terminal = stack.data[top_terminal_index];
-    // if after '<' then unary 
+    // if after '<' then unary
     // <-E> unary
     // <E-E> binary
     bool is_stack_term_unary =
-      (top_terminal_index == 0) ||
-      (stack.data[top_terminal_index - 1].symbol_type == PSA_HANDLE_START);
+        (top_terminal_index == 0) ||
+        (stack.data[top_terminal_index - 1].symbol_type == PSA_HANDLE_START);
 
     PT_Index_t row =
-      (top_terminal.symbol_type == PSA_DOLLAR)
-        ? PT_DOLLAR
-        : psa_token_to_ptable_index(&top_terminal.data.token, sym_table,
-                                is_stack_term_unary, 1);
+        (top_terminal.symbol_type == PSA_DOLLAR)
+            ? PT_DOLLAR
+            : psa_token_to_ptable_index(&top_terminal.data.token, sym_table,
+                                        is_stack_term_unary, 1);
 
     // if top symbol is terminal then its binary
-    // ''-E then unary | 'E'- then binary 
+    // ''-E then unary | 'E'- then binary
     bool is_curr_token_unary =
-      stack.data[stack.top - 1].symbol_type != PSA_NON_TERMINAL;
+        stack.data[stack.top - 1].symbol_type != PSA_NON_TERMINAL;
 
-    PT_Index_t col = psa_token_to_ptable_index(
-      curr_token, sym_table, is_curr_token_unary, open_braces_count);
+    PT_Index_t col =
+        psa_token_to_ptable_index(&parser->current_token, sym_table,
+                                  is_curr_token_unary, open_braces_count);
 
     switch (precedence_table[row][col]) {
-      case PTE_EQUAL:
-        if (col == PT_CLOSING_BRACE)
-          open_braces_count--;
+    case PTE_EQUAL:
+      if (col == PT_CLOSING_BRACE)
+        open_braces_count--;
 
-        if (psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_TERMINAL,
-                                                  .data.token = *curr_token}) ==
-            -1) {
-          return psa_error_cleanup(&stack, curr_token);
-        }
-        *curr_token = psa_next_token(in, data_buff);
-        break;
+      if (psa_stack_push(&stack,
+                         (Stack_Item_t){.symbol_type = PSA_TERMINAL,
+                                        .data.token = parser->current_token}) ==
+          -1) {
+        return psa_error_cleanup(&stack, &parser->current_token);
+      }
+      ADVANCE_TOKEN_PSA();
+      break;
 
-      case PTE_LESSER:
-        if (psa_insert_handle_start(&stack, top_terminal_index) == -1)
-          return psa_error_cleanup(&stack, curr_token);
+    case PTE_LESSER:
+      if (psa_insert_handle_start(&stack, top_terminal_index) == -1)
+        return psa_error_cleanup(&stack, &parser->current_token);
 
-        if (col == PT_OPENING_BRACE)
-          open_braces_count++;
+      if (col == PT_OPENING_BRACE)
+        open_braces_count++;
 
-        if (psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_TERMINAL,
-                                                  .data.token = *curr_token}) ==
-            -1) {
-          return psa_error_cleanup(&stack, curr_token);
-        }
-        *curr_token = psa_next_token(in, data_buff);
-        break;
+      if (psa_stack_push(&stack,
+                         (Stack_Item_t){.symbol_type = PSA_TERMINAL,
+                                        .data.token = parser->current_token}) ==
+          -1) {
+        return psa_error_cleanup(&stack, &parser->current_token);
+      }
+      ADVANCE_TOKEN_PSA();
+      break;
 
-      case PTE_GREATER:
-        if (psa_reduce(&stack, sym_table) < 0)
-          return psa_error_cleanup(&stack, curr_token);
-        break;
+    case PTE_GREATER:
+      if (psa_reduce(&stack, sym_table) < 0)
+        return psa_error_cleanup(&stack, &parser->current_token);
+      break;
 
-      case PTE_SUCCESS:
-        if (stack.top == 2 && stack.data[1].symbol_type == PSA_NON_TERMINAL) {
-          psa_stack_free(&stack);
-          return 0;
-        }
-        return psa_error_cleanup(&stack, curr_token);
+    case PTE_SUCCESS:
+      if (stack.top == 2 && stack.data[1].symbol_type == PSA_NON_TERMINAL) {
+        psa_stack_free(&stack);
+        return 0;
+      }
+      return psa_error_cleanup(&stack, &parser->current_token);
 
-      case PTE_EMPTY:
-      default:
-        return psa_error_cleanup(&stack, curr_token);
+    case PTE_EMPTY:
+    default:
+      return psa_error_cleanup(&stack, &parser->current_token);
     }
   }
 }
 
 /**
- * @brief AI usage notice: The contents of precedence_table were filled using AI based on the precedence table made by hand in Excel.
- * Model used: Claude Sonnet 5.5
- * Prompt used:
- * "Fill the static variable at the bottom of this message with values corresponding to the ones in the same cell in the attached spreadsheet. Ignore the row and column labels. Do not make any changes to the variable's definition, only fill its contents. 
- *  The following format describes how the values correspond (enum value - spreadsheet value):
+ * @brief AI usage notice: The contents of precedence_table were filled using AI
+ * based on the precedence table made by hand in Excel. Model used: Claude
+ * Sonnet 5.5 Prompt used: "Fill the static variable at the bottom of this
+ * message with values corresponding to the ones in the same cell in the
+ * attached spreadsheet. Ignore the row and column labels. Do not make any
+ * changes to the variable's definition, only fill its contents. The following
+ * format describes how the values correspond (enum value - spreadsheet value):
  *  PTE_EMPTY - empty cell
  *  PTE_LESSER - <
  *  PTE_GREATER - >
  *  PTE_EQUAL - =
  *  PTE_SUCCESS - Úspěch analýzy
  *
- *  static const Precedence_Table_Element_t precedence_table[OP_COUNT+EXTRA_ROWS_COLS_PT][OP_COUNT+EXTRA_ROWS_COLS_PT] = {
- *    {}, 
- *    {}, 
- *    {}, 
- *    {}, 
- *    {}, 
- *    {}, 
- *    {}, 
- *    {}, 
- *    {}, 
- *    {}, 
- *    {}, 
- *    {}, 
- *    {}, 
- *    {}, 
- *    {}, 
- *    {}, 
- *    {}, 
- *    {} 
+ *  static const Precedence_Table_Element_t
+ * precedence_table[OP_COUNT+EXTRA_ROWS_COLS_PT][OP_COUNT+EXTRA_ROWS_COLS_PT] =
+ * {
+ *    {},
+ *    {},
+ *    {},
+ *    {},
+ *    {},
+ *    {},
+ *    {},
+ *    {},
+ *    {},
+ *    {},
+ *    {},
+ *    {},
+ *    {},
+ *    {},
+ *    {},
+ *    {},
+ *    {},
+ *    {}
  *  };"
-*/
+ */

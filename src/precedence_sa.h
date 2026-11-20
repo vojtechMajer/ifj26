@@ -3,10 +3,17 @@
 
 #include "scanner.h"
 #include "symtable.h"
+#include "parser.h"
 #include <stdbool.h>
 #include <stdio.h>
 
 #define PSA_STACK_CAPACITY 512
+#define ADVANCE_TOKEN_PSA()                                                        \
+  parser->current_token.type = -1;                                                  \
+  parser->current_token.data.string.data = NULL;                                     \
+  if (!advance_token(parser, data_buff, input_stream)) {                              \
+    return psa_error_cleanup(&stack, &parser->current_token);                          \
+  }
 
 typedef enum Precedence_Table_Element_t {
   PTE_EMPTY,
@@ -114,14 +121,13 @@ PT_Index_t psa_token_to_ptable_index(const Token_t *token, sym_table_t *sym_tabl
 /**
  * @brief Implementation of precedence syntax and semantic analysis for expressions
  *
- * @param in input stream
- * @param data_buff initialized data_buff
- * @param sym_table initialized symbol table
- * @param curr_token first token read by parser; on success holds first token after expression
+ * @param parser pointer to the parser structure to use for processing
+ * @param data_buff pointer to the data buffer
+ * @param sym_table pointer to the sym table
+ * @param input_stream which input stream to use, should be stdin outside of tests
  * @return int -1 on syntax/semantic error, 0 on success
  */
-int psa(FILE *in, Data_buff_t *data_buff, sym_table_t *sym_table,
-        Token_t *curr_token);
+int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table, FILE* input_stream);
 
 /**
  * @brief Reduces handle on top of the stack and checks operand types

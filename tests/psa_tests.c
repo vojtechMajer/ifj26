@@ -129,11 +129,13 @@ static sym_table_t *create_test_symtable(void) {
 static int run_psa_tokens(sym_table_t *tab, const Token_t *tokens, int count,
                           Token_t *out_end_token) {
   Data_buff_t buf = {0};
+  Parser_t parser = {0};
   setup_mock_stream(tokens, count);
-  Token_t curr = get_token(stdin, &buf);
-  int res = psa(stdin, &buf, tab, &curr);
+  parser.current_token = get_token(stdin, &buf);
+  parser.next_token.type = -1;
+  int res = psa(&parser, &buf, tab, stdin);
   if (out_end_token != NULL) {
-    *out_end_token = curr;
+    *out_end_token = parser.current_token;
   }
   return res;
 }
@@ -504,13 +506,14 @@ TEST test_unit_reduce_rules_and_errors(void) {
 TEST test_edge_null_and_lexer_errors(void) {
   sym_table_t *tab = create_test_symtable();
   Data_buff_t buf = {0};
-  Token_t tok = make_int(1);
+  Parser_t parser = {0};
+  parser.current_token = make_int(1);
+  parser.next_token.type = -1;
 
   /* NULL ukazatele */
-  ASSERT_EQ(-1, psa(NULL, &buf, tab, &tok));
-  ASSERT_EQ(-1, psa(stdin, NULL, tab, &tok));
-  ASSERT_EQ(-1, psa(stdin, &buf, NULL, &tok));
-  ASSERT_EQ(-1, psa(stdin, &buf, tab, NULL));
+  ASSERT_EQ(-1, psa(NULL, &buf, tab, stdin));
+  ASSERT_EQ(-1, psa(&parser, NULL, tab, stdin));
+  ASSERT_EQ(-1, psa(&parser, &buf, NULL, stdin));
 
   /* INVALID_TOKEN a MEMORY_ERROR na začátku i uprostřed výrazu */
   Token_t t_inv_start[] = {{.type = INVALID_TOKEN}};
@@ -801,7 +804,7 @@ TEST test_edge_function_calls_in_expressions(void) {
     {.type = PLUS_TOKEN},
     make_int(10)
   };
-  ASSERT_EQ(0, run_psa_tokens(tab, t_fn_zero, 6, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(tab, t_fn_zero, 5, &end_tok));
 
   /* 2. Jednoparametrická vestavěná funkce: strLength(str) * 2; */
   Token_t t_fn_one[] = {
@@ -812,7 +815,7 @@ TEST test_edge_function_calls_in_expressions(void) {
     {.type = MULTIPLICATION_TOKEN},
     make_int(2),
   };
-  ASSERT_EQ(0, run_psa_tokens(tab, t_fn_one, 7, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(tab, t_fn_one, 6, &end_tok));
 
   /* 3. Víceparametrická funkce s výrazy v argumentech: subStr(str, a + 1, 5) == "abc"; */
   Token_t t_fn_multi[] = {
@@ -829,7 +832,7 @@ TEST test_edge_function_calls_in_expressions(void) {
     {.type = EQUALS_TOKEN},
     make_str("abc"),
   };
-  ASSERT_EQ(0, run_psa_tokens(tab, t_fn_multi, 13, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(tab, t_fn_multi, 12, &end_tok));
 
   /* 4. Vnořené volání funkcí: chr(ord(str, 0) + 1) != ""; */
   Token_t t_fn_nested[] = {
@@ -847,7 +850,7 @@ TEST test_edge_function_calls_in_expressions(void) {
     {.type = NOT_EQUALS_TOKEN},
     make_str(""),
   };
-  ASSERT_EQ(0, run_psa_tokens(tab, t_fn_nested, 14, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(tab, t_fn_nested, 13, &end_tok));
 
   /* 5. Uživatelská funkce s více parametry: compute(a * 2, -b + 1.0) / 2.0; */
   Token_t t_fn_user[] = {
@@ -865,7 +868,7 @@ TEST test_edge_function_calls_in_expressions(void) {
     {.type = DIVISION_TOKEN},
     make_double(2.0),
   };
-  ASSERT_EQ(0, run_psa_tokens(tab, t_fn_user, 14, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(tab, t_fn_user, 13, &end_tok));
 
   /* 6. Chybné volání funkcí: nedeklarovaná funkce unknownFn(1); */
   Token_t t_fn_undef[] = {
@@ -874,7 +877,7 @@ TEST test_edge_function_calls_in_expressions(void) {
     make_int(1),
     {.type = CLOSING_BRACE_TOKEN},
   };
-  ASSERT_EQ(-1, run_psa_tokens(tab, t_fn_undef, 5, NULL));
+  ASSERT_EQ(-1, run_psa_tokens(tab, t_fn_undef, 4, NULL));
 
   /* 7. Chybné volání funkcí: volání proměnné jako funkce a(1); */
   Token_t t_var_as_fn[] = {
@@ -883,7 +886,7 @@ TEST test_edge_function_calls_in_expressions(void) {
     make_int(1),
     {.type = CLOSING_BRACE_TOKEN},
   };
-  ASSERT_EQ(-1, run_psa_tokens(tab, t_var_as_fn, 5, NULL));
+  ASSERT_EQ(-1, run_psa_tokens(tab, t_var_as_fn, 4, NULL));
 
   /* 8. Chybné volání funkcí: špatný počet argumentů strLength(str, 1); */
   Token_t t_fn_bad_argc[] = {
@@ -894,7 +897,7 @@ TEST test_edge_function_calls_in_expressions(void) {
     make_int(1),
     {.type = CLOSING_BRACE_TOKEN},
   };
-  ASSERT_EQ(-1, run_psa_tokens(tab, t_fn_bad_argc, 7, NULL));
+  ASSERT_EQ(-1, run_psa_tokens(tab, t_fn_bad_argc, 6, NULL));
 
   /* 9. Chybné volání funkcí: špatný typ argumentu strLength(a); */
   Token_t t_fn_bad_argtype[] = {
@@ -903,7 +906,7 @@ TEST test_edge_function_calls_in_expressions(void) {
     make_id("a"),
     {.type = CLOSING_BRACE_TOKEN},
   };
-  ASSERT_EQ(-1, run_psa_tokens(tab, t_fn_bad_argtype, 5, NULL));
+  ASSERT_EQ(-1, run_psa_tokens(tab, t_fn_bad_argtype, 4, NULL));
 
   /* 10. Chybné volání funkcí: návratový typ UNIT v aritmetice print(a) + 1; */
   Token_t t_fn_unit_arith[] = {
@@ -914,7 +917,7 @@ TEST test_edge_function_calls_in_expressions(void) {
     {.type = PLUS_TOKEN},
     make_int(1),
   };
-  ASSERT_EQ(-1, run_psa_tokens(tab, t_fn_unit_arith, 7, NULL));
+  ASSERT_EQ(-1, run_psa_tokens(tab, t_fn_unit_arith, 6, NULL));
 
   sym_table_free(tab);
   PASS();
@@ -1211,7 +1214,13 @@ int main(int argc, char **argv) {
  * místo reálné funkce get token vytvoř mock_get_token který bude číst tokeny z pole tokenů
  * tak aby se testovala pouze činnost psa.c
  *
- * testy tvoř pomocí testovacího nástroje greatest
+ * testy tvoř pomocí testovacího nástroje greatest"
+ * 
+ * Dále byl upraven modelem Claude Opus 5.5 podle promptu:
+ * "Update the tests to make them work with the changes in the PSA files,
+ * do not change the comments and make sure the instructions in the original prompt
+ * in the comment at the bottom of the file are still met. Keep the same coding style as the current code.
+ * If possible, only make the tests work with the current implementation and don't change them substantially."
  *
  * ============================================================================
  */
