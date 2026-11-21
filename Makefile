@@ -26,6 +26,9 @@ test: $(BIN)
 	$(CC) -g -Wall -Werror -pedantic tests/scanner_tests.c src/scanner.o  src/fsm.o -o ./tests/scanner_tests
 	./tests/scanner_tests -v 3 | ./tests/greenest
 	rm ./tests/scanner_tests
+	$(CC) -g -std=c11 -Wall -Wextra -Werror -Wpedantic -Isrc src/ir.c src/codegen.c tests/test_codegen.c -o ./tests/test_codegen
+	./tests/test_codegen
+	rm ./tests/test_codegen
 
 clean:
 	rm -f $(OBJS) $(BIN) $(DEPS)
