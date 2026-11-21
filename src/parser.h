@@ -192,9 +192,10 @@ bool parse_current_param(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* 
  * 
  * @param token pointer to the relevant token
  * @param sym_table pointer to the sym table
+ * @param type pointer to where the computed type should be stored
  * @param keywords array of keyword ids
  */
-bool parse_type(Token_t* token, sym_table_t* sym_table, unsigned int keywords[]);
+bool parse_type(Token_t* token, sym_table_t* sym_table, sym_type_t* type, unsigned int keywords[]);
 
 /**
  * @brief Parses a sequence of optional semicolons, corresponds to the rule stredniky_opt -> ; stredniky_opt | eps
@@ -211,11 +212,12 @@ bool parse_optional_semicolon(Parser_t* parser, Data_buff_t* data_buff, FILE* in
  * 
  * @param parser pointer to the parser structure to use for processing
  * @param data_buff pointer to the data buffer
+ * @param type pointer to where the computed type should be stored
  * @param sym_table pointer to the sym table
  * @param input_stream which input stream to use, should be stdin outside of tests
  * @returns true if parsed, false if parsing fails
  */
-bool parse_optional_type(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_table, FILE* input_stream);
+bool parse_optional_type(Parser_t* parser, Data_buff_t* data_buff, sym_type_t* type, sym_table_t* sym_table, FILE* input_stream);
 
 /**
  * @brief Parses a variable declaration, corresponds to the rule deklarace_promenne -> var_val id typ_opt = hodnota

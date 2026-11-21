@@ -131,7 +131,13 @@ static bool rule_prologue(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_
 static bool rule_type(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream) {
     (void)buff;
     (void)input_stream;
-    return parse_type(&parser->current_token, sym_table, parser->keyword_ids);
+    sym_type_t type;
+    return parse_type(&parser->current_token, sym_table, &type, parser->keyword_ids);
+}
+
+static bool rule_optional_type(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream) {
+    sym_type_t type;
+    return parse_optional_type(parser, buff, &type, sym_table, input_stream);
 }
 
 static bool rule_optional_semicolon(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream) {
@@ -227,12 +233,12 @@ static const Rule_Case_t type_cases[] = {
 };
 
 static const Rule_Case_t optional_type_cases[] = {
-    {"valid_absent", parse_optional_type, "= 1", true, ASSIGMENT_TOKEN},
-    {"valid_int", parse_optional_type, ": Int = 1", true, ASSIGMENT_TOKEN},
-    {"valid_double", parse_optional_type, ": Double = 1.0", true, ASSIGMENT_TOKEN},
-    {"invalid_unknown_type", parse_optional_type, ": Foo = 1", false, NO_END_CHECK},
-    {"invalid_missing_type", parse_optional_type, ": = 1", false, NO_END_CHECK},
-    {"invalid_number_type", parse_optional_type, ": 5 = 1", false, NO_END_CHECK},
+    {"valid_absent", rule_optional_type, "= 1", true, ASSIGMENT_TOKEN},
+    {"valid_int", rule_optional_type, ": Int = 1", true, ASSIGMENT_TOKEN},
+    {"valid_double", rule_optional_type, ": Double = 1.0", true, ASSIGMENT_TOKEN},
+    {"invalid_unknown_type", rule_optional_type, ": Foo = 1", false, NO_END_CHECK},
+    {"invalid_missing_type", rule_optional_type, ": = 1", false, NO_END_CHECK},
+    {"invalid_number_type", rule_optional_type, ": 5 = 1", false, NO_END_CHECK},
 };
 
 static const Rule_Case_t current_param_cases[] = {

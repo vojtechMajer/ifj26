@@ -124,10 +124,11 @@ PT_Index_t psa_token_to_ptable_index(const Token_t *token, sym_table_t *sym_tabl
  * @param parser pointer to the parser structure to use for processing
  * @param data_buff pointer to the data buffer
  * @param sym_table pointer to the sym table
+ * @param type pointer to where the computed type should be stored, ignored if NULL
  * @param input_stream which input stream to use, should be stdin outside of tests
  * @return int -1 on syntax/semantic error, 0 on success
  */
-int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table, FILE* input_stream);
+int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table, sym_type_t* type, FILE* input_stream);
 
 /**
  * @brief Reduces handle on top of the stack and checks operand types

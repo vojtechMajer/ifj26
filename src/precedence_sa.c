@@ -390,7 +390,7 @@ PT_Index_t psa_token_to_ptable_index(const Token_t *token,
 }
 
 int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,
-        FILE *input_stream) {
+        sym_type_t *type, FILE *input_stream) {
   if (parser == NULL || data_buff == NULL || sym_table == NULL) {
     return -1;
   }
@@ -476,6 +476,8 @@ int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,
 
     case PTE_SUCCESS:
       if (stack.top == 2 && stack.data[1].symbol_type == PSA_NON_TERMINAL) {
+        if (type != NULL)
+          *type = stack.data[1].data.expr_type;
         psa_stack_free(&stack);
         return 0;
       }

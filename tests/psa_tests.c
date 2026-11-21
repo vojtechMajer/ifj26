@@ -133,7 +133,7 @@ static int run_psa_tokens(sym_table_t *tab, const Token_t *tokens, int count,
   setup_mock_stream(tokens, count);
   parser.current_token = get_token(stdin, &buf);
   parser.next_token.type = -1;
-  int res = psa(&parser, &buf, tab, stdin);
+  int res = psa(&parser, &buf, tab, NULL, stdin);
   if (out_end_token != NULL) {
     *out_end_token = parser.current_token;
   }
@@ -511,9 +511,9 @@ TEST test_edge_null_and_lexer_errors(void) {
   parser.next_token.type = -1;
 
   /* NULL ukazatele */
-  ASSERT_EQ(-1, psa(NULL, &buf, tab, stdin));
-  ASSERT_EQ(-1, psa(&parser, NULL, tab, stdin));
-  ASSERT_EQ(-1, psa(&parser, &buf, NULL, stdin));
+  ASSERT_EQ(-1, psa(NULL, &buf, tab, NULL, stdin));
+  ASSERT_EQ(-1, psa(&parser, NULL, tab, NULL, stdin));
+  ASSERT_EQ(-1, psa(&parser, &buf, NULL, NULL, stdin));
 
   /* INVALID_TOKEN a MEMORY_ERROR na začátku i uprostřed výrazu */
   Token_t t_inv_start[] = {{.type = INVALID_TOKEN}};
