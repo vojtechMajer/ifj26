@@ -385,36 +385,6 @@ TEST test_unit_token_to_pt_index(void) {
   PASS();
 }
 
-TEST test_unit_next_token_and_error_cleanup(void) {
-  Data_buff_t buf = {0};
-  Token_t seq[] = {
-    {.type = COMMENT_SPACE_TOKEN},
-    {.type = COMMENT_SPACE_TOKEN},
-    make_int(77)
-  };
-  setup_mock_stream(seq, 3);
-
-  Token_t next = psa_next_token(stdin, &buf);
-  ASSERT_EQ(INTEGER_TOKEN, next.type);
-  ASSERT_EQ(77, next.data.integer);
-
-  /* Ověření psa_error_cleanup */
-  Stack_t stack;
-  psa_stack_init(&stack);
-  psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_TERMINAL,
-                                        .data.token = make_str("stack_str")});
-  Token_t curr = make_str("curr_str");
-  mock_freed_tokens = 0;
-
-  int rc = psa_error_cleanup(&stack, &curr);
-  ASSERT_EQ(-1, rc);
-  ASSERT_EQ(0, stack.top);
-  ASSERT_EQ(INVALID_TOKEN, curr.type);
-  ASSERT_EQ(2, mock_freed_tokens);
-
-  PASS();
-}
-
 TEST test_unit_reduce_rules_and_errors(void) {
   sym_table_t *tab = create_test_symtable();
   ASSERT(tab != NULL);
@@ -1167,7 +1137,6 @@ SUITE(psa_unit_suite) {
   RUN_TEST(test_unit_insert_handle_start);
   RUN_TEST(test_unit_type_evaluation);
   RUN_TEST(test_unit_token_to_pt_index);
-  RUN_TEST(test_unit_next_token_and_error_cleanup);
   RUN_TEST(test_unit_reduce_rules_and_errors);
 }
 

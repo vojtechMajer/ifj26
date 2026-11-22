@@ -324,14 +324,6 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table) {
                                               .data.expr_type = result_type});
 }
 
-Token_t psa_next_token(FILE *in, Data_buff_t *data_buff) {
-  Token_t token;
-  do {
-    token = get_token(in, data_buff);
-  } while (token.type == COMMENT_SPACE_TOKEN);
-  return token;
-}
-
 PT_Index_t psa_token_to_ptable_index(const Token_t *token,
                                      sym_table_t *sym_table, bool is_unary,
                                      int open_braces_count) {

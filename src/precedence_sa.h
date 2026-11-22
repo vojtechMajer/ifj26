@@ -140,16 +140,6 @@ int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table, sym_ty
 int psa_reduce(Stack_t *stack, sym_table_t *sym_table);
 
 /**
- * @brief Reads next token and skips inline comments
- *
- * @param in
- * @param data_buff
- * @return Token_t
- */
-Token_t psa_next_token(FILE *in, Data_buff_t *data_buff);
-
-
-/**
  * @brief is numeric
  * 
  * @param type 
