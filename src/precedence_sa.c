@@ -81,8 +81,15 @@ sym_type_t psa_eval_expression_type(Token_Type_t op, sym_type_t left_type,
                                     sym_type_t right_type) {
   switch (op) {
 
-  // check if both sides are NUMERIC
+  // check if both sides are NUMERIC or STRING
   case PLUS_TOKEN:
+    if (left_type == STRING || right_type == STRING) {
+      if ((left_type == STRING || left_type == ANY) &&
+          (right_type == STRING || right_type == ANY)) {
+        return STRING;
+      }
+      return FAILED;
+    }
   case MINUS_TOKEN:
   case MULTIPLICATION_TOKEN:
   case DIVISION_TOKEN:
@@ -99,21 +106,21 @@ sym_type_t psa_eval_expression_type(Token_Type_t op, sym_type_t left_type,
   case LESS_THAN_EQUALS_TOKEN:
   case MORE_THAN_EQUALS_TOKEN:
     // int relace int -> return bool
-    if (psa_is_numeric_type(left_type) && psa_is_numeric_type(right_type))
+    if (((psa_is_numeric_type(left_type) && psa_is_numeric_type(right_type)) ||
+         (left_type == STRING && right_type == STRING)))
       return BOOL;
     return FAILED;
 
   case EQUALS_TOKEN:
   case NOT_EQUALS_TOKEN:
-    if (left_type == FAILED || right_type == FAILED || left_type == KEYWORD ||
-        right_type == KEYWORD) {
+  // ANY is for testing only
+    if (right_type == UNSET || right_type == UNSET)
       return FAILED;
-    }
-    if (left_type == ANY || right_type == ANY || left_type == right_type)
+    if ((psa_is_numeric_type(left_type) && psa_is_numeric_type(right_type) )||
+        (left_type == right_type) || (left_type == ANY || right_type == ANY)) {
       return BOOL;
-    // relation int == double -> bool
-    if (psa_is_numeric_type(left_type) && psa_is_numeric_type(right_type))
-      return BOOL;
+    } else
+      return FAILED;
     return FAILED;
 
   case AND_TOKEN:
@@ -240,6 +247,13 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table) {
       unsigned int key = sym_lookup(sym_table, id_name);
       if (!is_key_valid(sym_table, key))
         return -1; // Undeclared identificator
+      if (psa_is_bool_literal(sym_table, key) >= 1) {
+        result_type = BOOL;
+        token_free(operand_sym->data.token);
+        operand_sym->data.token.data.string.data = NULL;
+        operand_sym->data.token.type = INVALID_TOKEN;
+        break;
+      }
       if (sym_get_arg_count(sym_table, key) != -1)
         return -1; // function call --> return to parser i guess
       if (!sym_get_initilized(sym_table, key))
@@ -364,7 +378,8 @@ PT_Index_t psa_token_to_ptable_index(const Token_t *token,
     if (sym_table != NULL && token->data.string.data != NULL) {
       unsigned int key = sym_lookup(sym_table, token->data.string.data);
       if (is_key_valid(sym_table, key) &&
-          sym_get_type_t(sym_table, key) == KEYWORD) {
+          sym_get_type_t(sym_table, key) == KEYWORD &&
+          psa_is_bool_literal(sym_table, key) == -1) {
         return PT_DOLLAR; // end of expression
       }
     }
@@ -445,7 +460,7 @@ int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,
       ADVANCE_TOKEN_PSA();
       break;
 
-case PTE_LESSER:
+    case PTE_LESSER:
       // reduces function call directly to E
       if (parser->current_token.type == IDENTIFIER_TOKEN &&
           parser->current_token.data.string.data != NULL) {
@@ -453,7 +468,7 @@ case PTE_LESSER:
             sym_lookup(sym_table, parser->current_token.data.string.data);
         if (is_key_valid(sym_table, fn_key) &&
             sym_get_arg_count(sym_table, fn_key) >= 0) {
-          // there mustn be non terminal before func expression 
+          // there mustn be non terminal before func expression
           // E asd(67) -- missing operator
           if (stack.data[stack.top - 1].symbol_type == PSA_NON_TERMINAL) {
             return psa_error_cleanup(&stack, &parser->current_token);
@@ -467,8 +482,8 @@ case PTE_LESSER:
 
           if (psa_stack_push(&stack,
                              (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
-                                            .data.expr_type =
-                                                func_ret_type}) == -1) {
+                                            .data.expr_type = func_ret_type}) ==
+              -1) {
             return psa_error_cleanup(&stack, &parser->current_token);
           }
           break;
@@ -511,7 +526,6 @@ case PTE_LESSER:
   }
 }
 
-
 int psa_parse_function_call(Parser_t *parser, Data_buff_t *data_buff,
                             sym_table_t *sym_table, FILE *input_stream,
                             sym_type_t *ret_type) {
@@ -520,7 +534,7 @@ int psa_parse_function_call(Parser_t *parser, Data_buff_t *data_buff,
     return -1;
   }
 
-  // Zatím řeknu že je chyb 
+  // Zatím řeknu že je chyb
   // TODO: přidat ji na seznam
   unsigned int key = sym_lookup(sym_table, func_identificator);
   if (!is_key_valid(sym_table, key)) {
@@ -533,12 +547,13 @@ int psa_parse_function_call(Parser_t *parser, Data_buff_t *data_buff,
   }
 
   sym_type_t function_return_type = sym_get_type_t(sym_table, key);
-  if (function_return_type == FAILED || function_return_type == KEYWORD || function_return_type == UNSET) {
+  if (function_return_type == FAILED || function_return_type == KEYWORD ||
+      function_return_type == UNSET) {
     return -1;
   }
 
-  // read token after id 
-  // 1. ( 
+  // read token after id
+  // 1. (
   // 2. () -> Unit
   if (!advance_token(parser, data_buff, input_stream)) {
     return -1;
@@ -587,7 +602,7 @@ int psa_parse_function_call(Parser_t *parser, Data_buff_t *data_buff,
       }
       if (expected_type != ANY && arg_type != ANY &&
           expected_type != arg_type) {
-        return -1; // Neshoda typu argumentu
+        return -1; // argument missmatch
       }
 
       arg_index++;
@@ -613,7 +628,19 @@ int psa_parse_function_call(Parser_t *parser, Data_buff_t *data_buff,
   }
 
   *ret_type = function_return_type;
-  return 0; 
+  return 0;
+}
+
+int psa_is_bool_literal(sym_table_t *sym_table, unsigned int key) {
+  if (!is_key_valid(sym_table, key)) {
+    return -1;
+  }
+  if (key == sym_lookup(sym_table, "true"))
+    return 1;
+  if (key == sym_lookup(sym_table, "false"))
+    return 2;
+
+  return -1;
 }
 
 /**
