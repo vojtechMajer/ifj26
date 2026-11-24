@@ -283,7 +283,7 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table) {
       return -1;
     }
   } else if (rhs_len == 3) {
-    //          || E op E          ||  ( E )
+    //           || E op E          ||  ( E )
     // symbol 1. || non-terminal E  ||  (
     // symbol 2. || op terminal     ||  non terminal E
     // symbol 3. || non-terminal E  ||  )
@@ -445,7 +445,36 @@ int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,
       ADVANCE_TOKEN_PSA();
       break;
 
-    case PTE_LESSER:
+case PTE_LESSER:
+      // reduces function call directly to E
+      if (parser->current_token.type == IDENTIFIER_TOKEN &&
+          parser->current_token.data.string.data != NULL) {
+        unsigned int fn_key =
+            sym_lookup(sym_table, parser->current_token.data.string.data);
+        if (is_key_valid(sym_table, fn_key) &&
+            sym_get_arg_count(sym_table, fn_key) >= 0) {
+          // there mustn be non terminal before func expression 
+          // E asd(67) -- missing operator
+          if (stack.data[stack.top - 1].symbol_type == PSA_NON_TERMINAL) {
+            return psa_error_cleanup(&stack, &parser->current_token);
+          }
+
+          sym_type_t func_ret_type = UNSET;
+          if (psa_parse_function_call(parser, data_buff, sym_table,
+                                      input_stream, &func_ret_type) == -1) {
+            return psa_error_cleanup(&stack, &parser->current_token);
+          }
+
+          if (psa_stack_push(&stack,
+                             (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
+                                            .data.expr_type =
+                                                func_ret_type}) == -1) {
+            return psa_error_cleanup(&stack, &parser->current_token);
+          }
+          break;
+        }
+      }
+
       if (psa_insert_handle_start(&stack, top_terminal_index) == -1)
         return psa_error_cleanup(&stack, &parser->current_token);
 
@@ -480,6 +509,111 @@ int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,
       return psa_error_cleanup(&stack, &parser->current_token);
     }
   }
+}
+
+
+int psa_parse_function_call(Parser_t *parser, Data_buff_t *data_buff,
+                            sym_table_t *sym_table, FILE *input_stream,
+                            sym_type_t *ret_type) {
+  char *func_identificator = parser->current_token.data.string.data;
+  if (func_identificator == NULL) {
+    return -1;
+  }
+
+  // Zatím řeknu že je chyb 
+  // TODO: přidat ji na seznam
+  unsigned int key = sym_lookup(sym_table, func_identificator);
+  if (!is_key_valid(sym_table, key)) {
+    return -1; // Nedeklarovaná funkce
+  }
+
+  int expected_args = sym_get_arg_count(sym_table, key);
+  if (expected_args < 0) {
+    return -1; // variable not a function identifier
+  }
+
+  sym_type_t function_return_type = sym_get_type_t(sym_table, key);
+  if (function_return_type == FAILED || function_return_type == KEYWORD || function_return_type == UNSET) {
+    return -1;
+  }
+
+  // read token after id 
+  // 1. ( 
+  // 2. () -> Unit
+  if (!advance_token(parser, data_buff, input_stream)) {
+    return -1;
+  }
+
+  // 2.  asd() -> tokens {asd, unit}
+  if (parser->current_token.type == UNIT_TOKEN) {
+    if (expected_args != 0) {
+      return -1;
+    }
+    if (!advance_token(parser, data_buff, input_stream)) {
+      return -1;
+    }
+    *ret_type = function_return_type;
+    // TODO: GENERACE KODU
+    return 0;
+  }
+
+  // 1. asd( ) or asd ( ... )
+  if (parser->current_token.type != OPENING_BRACE_TOKEN) {
+    return -1;
+  }
+  if (!advance_token(parser, data_buff, input_stream)) {
+    return -1;
+  }
+
+  // Proccess all arguments ()
+  int arg_index = 0;
+  if (parser->current_token.type != CLOSING_BRACE_TOKEN) {
+    while (true) {
+      if (arg_index >= expected_args) {
+        return -1; // too many arguments
+      }
+
+      sym_type_t arg_type = UNSET;
+      // recursively solve function args: asd( foo())
+      if (!parse_expression(parser, data_buff, sym_table, &arg_type,
+                            input_stream)) {
+        return -1;
+      }
+
+      sym_type_t expected_type =
+          sym_get_nth_arg_type(sym_table, key, arg_index);
+      if (expected_type == FAILED) {
+        return -1;
+      }
+      if (expected_type != ANY && arg_type != ANY &&
+          expected_type != arg_type) {
+        return -1; // Neshoda typu argumentu
+      }
+
+      arg_index++;
+
+      if (parser->current_token.type == COMMA_TOKEN) {
+        if (!advance_token(parser, data_buff, input_stream)) {
+          return -1;
+        }
+      } else {
+        break;
+      }
+    }
+  }
+
+  if (parser->current_token.type != CLOSING_BRACE_TOKEN ||
+      arg_index != expected_args) {
+    return -1; // missing ')' or arguments
+  }
+
+  // advance after function call
+  if (!advance_token(parser, data_buff, input_stream)) {
+    return -1;
+  }
+
+  *ret_type = function_return_type;
+  return 0; 
 }
 
 /**
