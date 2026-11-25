@@ -18,9 +18,10 @@ static int mock_tokens_count = 0;
 static int mock_token_idx = 0;
 static int mock_freed_tokens = 0;
 
-Token_t get_token(FILE *in, Data_buff_t *data_buff) {
+Token_t get_token(FILE *in, Data_buff_t *data_buff, NL_Options_t new_line_opt) {
   (void)in;
   (void)data_buff;
+  (void)new_line_opt;
   if (mock_tokens == NULL || mock_token_idx >= mock_tokens_count) {
     return (Token_t){.type = EOF_TOKEN};
   }
@@ -131,7 +132,7 @@ static int run_psa_tokens(sym_table_t *tab, const Token_t *tokens, int count,
   Data_buff_t buf = {0};
   Parser_t parser = {0};
   setup_mock_stream(tokens, count);
-  parser.current_token = get_token(stdin, &buf);
+  parser.current_token = get_token(stdin, &buf, NL_OPTIONAL);
   parser.next_token.type = -1;
   int res = psa(&parser, &buf, tab, NULL, stdin);
   if (out_end_token != NULL) {

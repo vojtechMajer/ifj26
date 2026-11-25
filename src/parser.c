@@ -80,7 +80,7 @@ bool request_token(Token_t *token_addr, unsigned int *return_code,
 
   Token_t token;
   do {
-    token = get_token(input_stream, data_buff);
+    token = get_token(input_stream, data_buff, NL_OPTIONAL);
   } while (token.type == COMMENT_NEW_LINE_TOKEN ||
            token.type == COMMENT_SPACE_TOKEN);
 

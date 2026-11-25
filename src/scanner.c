@@ -13,7 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-Token_t get_token(FILE *in, Data_buff_t *data_buff) {
+Token_t get_token(FILE *in, Data_buff_t *data_buff, NL_Options_t new_line_opt) {
   static unsigned indentation = 0;
   static bool previous_new_line = true;
 
@@ -27,6 +27,8 @@ Token_t get_token(FILE *in, Data_buff_t *data_buff) {
     if (read_symbol == '\n') {
       indentation = 0;
       previous_new_line = true;
+      if(new_line_opt == NL_FORBIDDEN)
+        return (Token_t){.type = INVALID_TOKEN};
     }
     if (read_symbol == ' ' && previous_new_line == true) {
       indentation++;
@@ -35,6 +37,8 @@ Token_t get_token(FILE *in, Data_buff_t *data_buff) {
 
   if (read_symbol == EOF)
     return (Token_t){.type = EOF_TOKEN};
+  if(NL_REQUIRED == true)
+    return (Token_t){.type = INVALID_TOKEN};
 
   previous_new_line = false;
 
@@ -62,6 +66,19 @@ Token_t get_token(FILE *in, Data_buff_t *data_buff) {
       Token_t token =
           token_create(curr_state, data_buff, new_line_read, indentation);
       data_buff->size = 0; // reset current lenght to zero, for future use
+      
+      if (token.type == COMMENT_NEW_LINE_TOKEN && new_line_opt == NL_FORBIDDEN)
+      {
+        return (Token_t){.type = INVALID_TOKEN};
+      }else if ((token.type == COMMENT_NEW_LINE_TOKEN && new_line_opt == NL_REQUIRED) || (token.type == COMMENT_NEW_LINE_TOKEN && new_line_opt == NL_OPTIONAL))
+      {
+        Token_t token;
+        if((token = get_token(in, data_buff, new_line_opt)).type == INVALID_TOKEN)
+          return (Token_t){.type = INVALID_TOKEN};
+        else 
+          return token;
+      }
+      
 
       if (is_state_final(curr_state))
         return token;
@@ -77,35 +94,6 @@ Token_t get_token(FILE *in, Data_buff_t *data_buff) {
     return token;
   } else
     return (Token_t){.type = INVALID_TOKEN};
-}
-
-bool valid_import(FILE *in, Data_buff_t *data_buff) {
-  Token_t token;
-  while ((token = get_token(in, data_buff)).type == COMMENT_NEW_LINE_TOKEN ||
-         token.type == COMMENT_SPACE_TOKEN) {
-  }
-
-  if (token.type == IDENTIFIER_TOKEN && token.data.string.data != NULL) {
-    if (strcmp("import", token.data.string.data) != 0)
-      return false;
-  } else
-    return false;
-
-  token = get_token(in, data_buff);
-  if (token.type == IDENTIFIER_TOKEN && token.data.string.data != NULL) {
-    if (strcmp("ifj26", token.data.string.data) != 0)
-      return false;
-  } else
-    return false;
-
-  token = get_token(in, data_buff);
-  if (token.type != DOT_TOKEN)
-    return false;
-  token = get_token(in, data_buff);
-  if (token.type != ASTERISK_TOKEN)
-    return false;
-
-  return true;
 }
 
 Data_buff_t data_buff_init(int capacity) {
