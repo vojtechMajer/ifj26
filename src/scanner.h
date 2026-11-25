@@ -41,6 +41,12 @@ typedef enum Token_Type_t {
   EOF_TOKEN,
 } Token_Type_t;
 
+typedef enum NL_Options_t{
+NL_REQUIRED,
+NL_FORBIDDEN,
+NL_OPTIONAL
+}NL_Options_t;
+
 typedef struct String_t {
   char *data;
   int len;
@@ -73,9 +79,9 @@ typedef struct data_buff
  * 
  * @param in input stream
  * @param data_buff initialized data_buff (data_buff_init)  
- * @return Token_t resulting token 
+ * @return Token_t resulting token {.type=INVALID_TOKEN}
  */
-Token_t get_token(FILE *in, Data_buff_t* data_buff);
+Token_t get_token(FILE *in, Data_buff_t* data_buff, NL_Options_t new_line_opt);
 
 /**
  * @brief checks if import is used and nothing was used before it

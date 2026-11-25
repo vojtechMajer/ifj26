@@ -172,4 +172,29 @@ sym_type_t psa_eval_expression_type(Token_Type_t op, sym_type_t left_type,
  */
 int psa_error_cleanup(Stack_t *stack, Token_t *curr_token);
 
+
+/**
+ * @brief Parses a function call inside an expression and validates its arguments
+ *
+ * @param parser parser
+ * @param data_buff initialized data_buff(data_buff_init)
+ * @param sym_table symbol table
+ * @param input_stream input stream
+ * @param ret_type output parameter for the function's return type
+ * @return int 0 on success, -1 on syntax or semantic error
+ */
+int psa_parse_function_call(Parser_t *parser, Data_buff_t *data_buff,
+                            sym_table_t *sym_table, FILE *input_stream,
+                            sym_type_t *ret_type);
+
+/**
+ * @brief Checks whether a symbol table key corresponds to the boolean literal "true" or "false"
+ *
+ * @param sym_table symbol table
+ * @param key symbol key returned by sym_lookup
+ * @return -1 1 true 2 false
+ */
+int psa_is_bool_literal(sym_table_t *sym_table, unsigned int key);
+
+
 #endif // __PRECEDENCE_SA_H__

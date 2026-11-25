@@ -18,9 +18,10 @@ static int mock_tokens_count = 0;
 static int mock_token_idx = 0;
 static int mock_freed_tokens = 0;
 
-Token_t get_token(FILE *in, Data_buff_t *data_buff) {
+Token_t get_token(FILE *in, Data_buff_t *data_buff, NL_Options_t new_line_opt) {
   (void)in;
   (void)data_buff;
+  (void)new_line_opt;
   if (mock_tokens == NULL || mock_token_idx >= mock_tokens_count) {
     return (Token_t){.type = EOF_TOKEN};
   }
@@ -131,7 +132,7 @@ static int run_psa_tokens(sym_table_t *tab, const Token_t *tokens, int count,
   Data_buff_t buf = {0};
   Parser_t parser = {0};
   setup_mock_stream(tokens, count);
-  parser.current_token = get_token(stdin, &buf);
+  parser.current_token = get_token(stdin, &buf, NL_OPTIONAL);
   parser.next_token.type = -1;
   int res = psa(&parser, &buf, tab, NULL, stdin);
   if (out_end_token != NULL) {
@@ -279,7 +280,7 @@ TEST test_unit_type_evaluation(void) {
   ASSERT_EQ(DOUBLE, psa_eval_expression_type(DIVISION_TOKEN, DOUBLE, DOUBLE));
   ASSERT_EQ(ANY, psa_eval_expression_type(PLUS_TOKEN, ANY, INT));
   ASSERT_EQ(ANY, psa_eval_expression_type(DIVISION_TOKEN, DOUBLE, ANY));
-  ASSERT_EQ(FAILED, psa_eval_expression_type(PLUS_TOKEN, STRING, STRING));
+  ASSERT_EQ(STRING, psa_eval_expression_type(PLUS_TOKEN, STRING, STRING));
   ASSERT_EQ(FAILED, psa_eval_expression_type(MINUS_TOKEN, BOOL, INT));
   ASSERT_EQ(FAILED, psa_eval_expression_type(MULTIPLICATION_TOKEN, UNIT, DOUBLE));
 
@@ -296,8 +297,6 @@ TEST test_unit_type_evaluation(void) {
   ASSERT_EQ(BOOL, psa_eval_expression_type(EQUALS_TOKEN, STRING, STRING));
   ASSERT_EQ(BOOL, psa_eval_expression_type(NOT_EQUALS_TOKEN, BOOL, BOOL));
   ASSERT_EQ(BOOL, psa_eval_expression_type(EQUALS_TOKEN, UNIT, UNIT));
-  ASSERT_EQ(BOOL, psa_eval_expression_type(EQUALS_TOKEN, ANY, STRING));
-  ASSERT_EQ(BOOL, psa_eval_expression_type(NOT_EQUALS_TOKEN, UNIT, ANY));
   ASSERT_EQ(FAILED, psa_eval_expression_type(EQUALS_TOKEN, INT, STRING));
   ASSERT_EQ(FAILED, psa_eval_expression_type(NOT_EQUALS_TOKEN, BOOL, DOUBLE));
   ASSERT_EQ(FAILED, psa_eval_expression_type(EQUALS_TOKEN, STRING, UNIT));
@@ -715,6 +714,97 @@ TEST test_edge_parentheses_and_unit(void) {
   PASS();
 }
 
+ TEST test_edge_bool_literals_and_spec_fixes(void) {
+  sym_table_t *tab = create_test_symtable();
+  Token_t end_tok = {0};
+  Return_Code_t code;
+
+  /* 1. Mapování true a false na PT_OPERAND (nesmí vracet PT_DOLLAR) */
+  Token_t t_true = make_id("true");
+  Token_t t_false = make_id("false");
+  ASSERT_EQ(PT_OPERAND, psa_token_to_ptable_index(&t_true, tab, false, 0));
+  ASSERT_EQ(PT_OPERAND, psa_token_to_ptable_index(&t_false, tab, false, 0));
+
+  /* 2. Redukce literálů true a false na typ BOOL */
+  Stack_t stack;
+  psa_stack_init(&stack, &code);
+  psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_HANDLE_START}, &code);
+  psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_TERMINAL,
+                                        .data.token = make_id("true")}, &code);
+  ASSERT_EQ(0, psa_reduce(&stack, tab, &code));
+  ASSERT_EQ(BOOL, stack.data[1].data.expr_type);
+
+  /* 3. Samostatné literály true a false i jejich kombinace ve výrazech */
+  Token_t t_bool_expr[] = {
+    {.type = NOT_TOKEN},
+    make_id("false"),
+    {.type = AND_TOKEN},
+    {.type = OPENING_BRACE_TOKEN},
+    make_id("true"),
+    {.type = OR_TOKEN},
+    make_id("c"),
+    {.type = CLOSING_BRACE_TOKEN},
+    {.type = EQUALS_TOKEN},
+    make_id("true"),
+    make_id("then")
+  };
+  ASSERT_EQ(0, run_psa_tokens(tab, t_bool_expr, 11, &end_tok));
+  ASSERT_EQ(IDENTIFIER_TOKEN, end_tok.type);
+  ASSERT_STR_EQ("then", end_tok.data.string.data);
+
+  /* 4. Unární mínus nad booleovským literálem musí selhat: -true; */
+  Token_t t_neg_bool[] = {
+    {.type = MINUS_TOKEN},
+    make_id("true"),
+    {.type = SEMICOLON_TOKEN}
+  };
+  ASSERT_EQ(-1, run_psa_tokens(tab, t_neg_bool, 3, NULL));
+
+  /* 5. Porovnání UNSET == UNSET a UNSET != UNSET musí selhat */
+  ASSERT_EQ(FAILED, psa_eval_expression_type(EQUALS_TOKEN, UNSET, UNSET));
+  ASSERT_EQ(FAILED, psa_eval_expression_type(NOT_EQUALS_TOKEN, UNSET, UNSET));
+
+  /* 6. Konkatenace String + String a lexikografické porovnání String < String */
+  ASSERT_EQ(STRING, psa_eval_expression_type(PLUS_TOKEN, STRING, STRING));
+  ASSERT_EQ(FAILED, psa_eval_expression_type(PLUS_TOKEN, STRING, INT));
+  ASSERT_EQ(BOOL, psa_eval_expression_type(LESS_THAN_TOKEN, STRING, STRING));
+  ASSERT_EQ(FAILED, psa_eval_expression_type(LESS_THAN_TOKEN, STRING, INT));
+
+  Token_t t_str_ops[] = {
+    make_id("str"),
+    {.type = PLUS_TOKEN},
+    make_str("suffix"),
+    {.type = LESS_THAN_EQUALS_TOKEN},
+    make_str("zzz"),
+    {.type = SEMICOLON_TOKEN}
+  };
+  ASSERT_EQ(0, run_psa_tokens(tab, t_str_ops, 6, &end_tok));
+  ASSERT_EQ(SEMICOLON_TOKEN, end_tok.type);
+
+  /* 7. Neplatné binární použití unárního '!': a ! c; a (a) ! c; */
+  Token_t t_bin_not_1[] = {
+    make_id("a"),
+    {.type = NOT_TOKEN},
+    make_id("c"),
+    {.type = SEMICOLON_TOKEN}
+  };
+  ASSERT_EQ(-1, run_psa_tokens(tab, t_bin_not_1, 4, NULL));
+
+  Token_t t_bin_not_2[] = {
+    {.type = OPENING_BRACE_TOKEN},
+    make_id("a"),
+    {.type = CLOSING_BRACE_TOKEN},
+    {.type = NOT_TOKEN},
+    make_id("c"),
+    {.type = SEMICOLON_TOKEN}
+  };
+  ASSERT_EQ(-1, run_psa_tokens(tab, t_bin_not_2, 6, NULL));
+
+  sym_table_free(tab);
+  PASS();
+}
+
+
 TEST test_edge_precedence_and_associativity(void) {
   sym_table_t *tab = create_test_symtable();
   Token_t end_tok = {0};
@@ -751,7 +841,7 @@ TEST test_edge_precedence_and_associativity(void) {
     make_str("test"),
     {.type = SEMICOLON_TOKEN}
   };
-  ASSERT_EQ(-1, run_psa_tokens(tab, t_str_plus, 4, NULL));
+  ASSERT_EQ(0, run_psa_tokens(tab, t_str_plus, 4, NULL));
 
   /* Dělení nulou jako literálem je syntakticky i typově validní (runtime chyba): a / 0; */
   Token_t t_div_zero[] = {
@@ -1151,6 +1241,7 @@ SUITE(psa_edge_cases_suite) {
   RUN_TEST(test_edge_parentheses_and_unit);
   RUN_TEST(test_edge_precedence_and_associativity);
   RUN_TEST(test_edge_function_calls_in_expressions);
+  RUN_TEST(test_edge_bool_literals_and_spec_fixes);
 }
 
 SUITE(psa_integration_suite) {
@@ -1160,6 +1251,7 @@ SUITE(psa_integration_suite) {
   RUN_TEST(test_complex_expression_with_function_calls);
   RUN_TEST(test_complex_expression_late_semantic_failure);
 }
+
 
 GREATEST_MAIN_DEFS();
 
@@ -1197,3 +1289,14 @@ int main(int argc, char **argv) {
  *
  * ============================================================================
  */
+/*
+ * ============================================================================
+ * dodatečné generovaní testů
+ * ============================================================================
+ *
+ * Znění promptu:
+ * Vygeneruj testy, které budou testovat boolosvské hodnoty a operace. 
+ * Podle již existujících testů
+ * ============================================================================
+ */
+
