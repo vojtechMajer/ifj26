@@ -1,12 +1,21 @@
+/* fork and waitpid are POSIX, they let a crashing parser fail one test instead of the whole run */
+#define _POSIX_C_SOURCE 200809L
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <string.h>
+#include <unistd.h>
+/* <sys/wait.h> pulls in the POSIX stack_t type, which clashes with stack_t from helpful_structures.h */
+#define stack_t posix_stack_t
+#include <sys/wait.h>
+#undef stack_t
 #include "greatest.h"
 #include "../src/parser.h"
 #include "../src/symtable.h"
 
 #define DATA_BUFF_BASE_CAP 8
-#define SYM_TABLE_DEFAULT_SIZE 51
+/* same size as in main.c, keywords and built-in functions alone take up 42 slots */
+#define SYM_TABLE_DEFAULT_SIZE 1025
 
 #define ARRAY_LEN(array) (sizeof(array) / sizeof((array)[0]))
 
@@ -26,6 +35,7 @@ typedef struct {
     Parser_t parser;
     Data_buff_t buff;
     sym_table_t* sym_table;
+    bool declare_variables;
 } Test_Context_t;
 
 /**
@@ -41,6 +51,9 @@ typedef bool (*Rule_Fn_t)(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_
  * source     IFJ26 source text the rule starts parsing at
  * expected   true if the source is valid for the rule, false otherwise
  * end_token  token the parser must stop at after a successful parse (NO_END_CHECK to skip)
+ * error      return code the parser must set for an invalid source, left out (SUCCESS) when the
+ *            rule alone cannot decide it, e.g. plain syntax errors which main.c turns into SYNTAX_ERR;
+ *            valid sources must always leave the return code at SUCCESS
  */
 typedef struct {
     const char* name;
@@ -48,18 +61,20 @@ typedef struct {
     const char* source;
     bool expected;
     int end_token;
+    Return_Code_t error;
 } Rule_Case_t;
 
 /**
  * @brief One whole program passed to parse_program
  *
- * return_code is the expected value of parser.return_code (0 = no lexical error, 1 = lexical error)
+ * exit_code is the code the compiler must exit with, worked out from the parse result and
+ * parser.return_code exactly like main.c does
  */
 typedef struct {
     const char* name;
     const char* source;
     bool expected;
-    unsigned int return_code;
+    Return_Code_t exit_code;
 } Program_Case_t;
 
 /**
@@ -104,18 +119,35 @@ FILE* setup_test_input(const char* source) {
 /**
  * @brief Declares initialized variables used by expressions in the rule tests
  * a: Int, b: Double, c: Boolean, s: String (all var) and k: Int (val)
+ *
+ * The variables are registered in the scope opened by init_parser, exactly like a
+ * declaration parsed by the parser would be, so that scope based lookups find them
  */
-static void declare_test_variables(sym_table_t* sym_table) {
-    const char* names[] = {"a", "b", "c", "s", "k"};
+static bool declare_test_variables(Parser_t* parser, sym_table_t* sym_table) {
+    char* names[] = {"a", "b", "c", "s", "k"};
     const sym_type_t types[] = {INT, DOUBLE, BOOL, STRING, INT};
     const char constants[] = {0, 0, 0, 0, 1};
 
     for (size_t i = 0; i < ARRAY_LEN(names); i++) {
-        unsigned int key = sym_insert(sym_table, names[i]);
+        if (!add_sym_to_scope(parser, sym_table, names[i])) {
+            return false;
+        }
+        unsigned int key = find_sym_in_scope(parser, sym_table, names[i]);
         sym_set_type_t(sym_table, key, types[i]);
         sym_set_initilized(sym_table, key, 1);
         sym_set_constant(sym_table, key, constants[i]);
     }
+    return true;
+}
+
+/**
+ * @brief Works out the exit code of the compiler the same way main.c does
+ */
+static Return_Code_t program_exit_code(bool parse_result, Return_Code_t return_code) {
+    if (!parse_result && return_code == SUCCESS) {
+        return SYNTAX_ERR;
+    }
+    return return_code;
 }
 
 static bool context_open(Test_Context_t* ctx, const char* source, bool declare_variables) {
@@ -133,8 +165,19 @@ static bool context_open(Test_Context_t* ctx, const char* source, bool declare_v
         return false;
     }
 
-    if (declare_variables) {
-        declare_test_variables(ctx->sym_table);
+    ctx->declare_variables = declare_variables;
+    return true;
+}
+
+/**
+ * @brief Initializes the parser of the context and, if requested, declares the test variables
+ */
+static bool context_init_parser(Test_Context_t* ctx) {
+    if (!init_parser(&ctx->parser, &ctx->buff, ctx->sym_table, ctx->input_stream)) {
+        return false;
+    }
+    if (ctx->declare_variables) {
+        return declare_test_variables(&ctx->parser, ctx->sym_table);
     }
     return true;
 }
@@ -180,6 +223,28 @@ static bool rule_expression(Parser_t* parser, Data_buff_t* buff, sym_table_t* sy
     return parse_expression(parser, buff, sym_table, &type, input_stream);
 }
 
+static bool rule_fun_def_start(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream) {
+    unsigned int main_counter = 0;
+    return parse_fun_def_start(parser, buff, sym_table, input_stream, &main_counter);
+}
+
+static bool rule_fun_list(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream) {
+    unsigned int main_counter = 0;
+    return parse_fun_list(parser, buff, sym_table, input_stream, &main_counter);
+}
+
+static bool rule_fun_params(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream) {
+    sym_type_t types[8];
+    unsigned int arg_count = 0;
+    return parse_fun_params(parser, buff, sym_table, input_stream, types, &arg_count);
+}
+
+static bool rule_current_param(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream) {
+    sym_type_t types[8];
+    unsigned int arg_count = 0;
+    return parse_current_param(parser, buff, sym_table, input_stream, types, &arg_count);
+}
+
 /* ========================================================================= */
 /* Parametrized tests                                                        */
 /* ========================================================================= */
@@ -190,9 +255,10 @@ TEST test_rule_case(const Rule_Case_t* test_case) {
         FAILm("Test context creation error");
     }
 
-    bool init = init_parser(&ctx.parser, &ctx.buff, ctx.sym_table, ctx.input_stream);
+    bool init = context_init_parser(&ctx);
     bool value = init && test_case->rule(&ctx.parser, &ctx.buff, ctx.sym_table, ctx.input_stream);
     int end_token = (int)ctx.parser.current_token.type;
+    Return_Code_t return_code = ctx.parser.return_code;
 
     context_close(&ctx, true);
 
@@ -201,9 +267,17 @@ TEST test_rule_case(const Rule_Case_t* test_case) {
     if (value && test_case->end_token != NO_END_CHECK) {
         ASSERT_EQ_FMTm("parser stopped at an unexpected token", test_case->end_token, end_token, "%d");
     }
+    if (value) {
+        ASSERT_EQ_FMTm("valid input set an error return code", SUCCESS, return_code, "%d");
+    } else if (test_case->error != SUCCESS) {
+        ASSERT_EQ_FMTm("unexpected return code", test_case->error, return_code, "%d");
+    }
 
     PASS();
 }
+
+/** Bit of the child exit status carrying the result of parse_program, the rest is the exit code */
+#define CHILD_PARSE_RESULT_BIT 0x80
 
 TEST test_program_case(const Program_Case_t* test_case) {
     Test_Context_t ctx;
@@ -211,13 +285,28 @@ TEST test_program_case(const Program_Case_t* test_case) {
         FAILm("Test context creation error");
     }
 
-    bool value = parse_program(&ctx.parser, ctx.sym_table, &ctx.buff, ctx.input_stream);
-    unsigned int return_code = ctx.parser.return_code;
+    /* the program is parsed in a child process so that a crash fails only this test */
+    fflush(NULL);
+    pid_t child = fork();
+    if (child == 0) {
+        bool child_value = parse_program(&ctx.parser, ctx.sym_table, &ctx.buff, ctx.input_stream);
+        Return_Code_t child_code = program_exit_code(child_value, ctx.parser.return_code);
+        _exit((child_value ? CHILD_PARSE_RESULT_BIT : 0) | ((int)child_code & 0x7f));
+    }
 
+    int status = 0;
+    bool forked = child > 0 && waitpid(child, &status, 0) == child;
     context_close(&ctx, false);
 
+    ASSERTm("fork failed", forked);
+    if (WIFSIGNALED(status)) {
+        FAILm("the parser crashed");
+    }
+    bool value = (WEXITSTATUS(status) & CHILD_PARSE_RESULT_BIT) != 0;
+    Return_Code_t exit_code = (Return_Code_t)(WEXITSTATUS(status) & 0x7f);
+
     ASSERT_EQm(test_case->source, test_case->expected, value);
-    ASSERT_EQ_FMTm("unexpected return code", test_case->return_code, return_code, "%u");
+    ASSERT_EQ_FMTm("unexpected exit code", test_case->exit_code, exit_code, "%d");
 
     PASS();
 }
@@ -229,7 +318,7 @@ TEST test_expression_type_case(const Expression_Type_Case_t* test_case) {
     }
 
     sym_type_t type = FAILED;
-    bool init = init_parser(&ctx.parser, &ctx.buff, ctx.sym_table, ctx.input_stream);
+    bool init = context_init_parser(&ctx);
     bool value = init && parse_expression(&ctx.parser, &ctx.buff, ctx.sym_table, &type, ctx.input_stream);
     Token_Type_t end_token = ctx.parser.current_token.type;
 
@@ -249,9 +338,9 @@ TEST test_symbol_case(const Symbol_Case_t* test_case) {
         FAILm("Test context creation error");
     }
 
-    bool init = init_parser(&ctx.parser, &ctx.buff, ctx.sym_table, ctx.input_stream);
+    bool init = context_init_parser(&ctx);
     bool value = init && test_case->rule(&ctx.parser, &ctx.buff, ctx.sym_table, ctx.input_stream);
-    unsigned int key = sym_lookup(ctx.sym_table, test_case->symbol);
+    unsigned int key = find_sym_in_scope(&ctx.parser, ctx.sym_table, (char*)test_case->symbol);
     bool declared = is_key_valid(ctx.sym_table, key);
     sym_type_t type = sym_get_type_t(ctx.sym_table, key);
     char initialized = sym_get_initilized(ctx.sym_table, key);
@@ -340,39 +429,39 @@ static const Rule_Case_t optional_type_cases[] = {
 };
 
 static const Rule_Case_t current_param_cases[] = {
-    {"valid_int", parse_current_param, "n: Int", true, NO_END_CHECK},
-    {"valid_string", parse_current_param, "text: String", true, NO_END_CHECK},
-    {"valid_boolean", parse_current_param, "flag: Boolean", true, NO_END_CHECK},
-    {"invalid_missing_colon", parse_current_param, "n Int", false, NO_END_CHECK},
-    {"invalid_missing_type", parse_current_param, "n: )", false, NO_END_CHECK},
-    {"invalid_unknown_type", parse_current_param, "n: Foo", false, NO_END_CHECK},
-    {"invalid_number_name", parse_current_param, "5: Int", false, NO_END_CHECK},
-    {"invalid_keyword_name", parse_current_param, "if: Int", false, NO_END_CHECK},
-    {"invalid_type_keyword_name", parse_current_param, "Int: Int", false, NO_END_CHECK},
-    {"invalid_value_instead_of_type", parse_current_param, "n: 5", false, NO_END_CHECK},
+    {"valid_int", rule_current_param, "n: Int", true, NO_END_CHECK},
+    {"valid_string", rule_current_param, "text: String", true, NO_END_CHECK},
+    {"valid_boolean", rule_current_param, "flag: Boolean", true, NO_END_CHECK},
+    {"invalid_missing_colon", rule_current_param, "n Int", false, NO_END_CHECK},
+    {"invalid_missing_type", rule_current_param, "n: )", false, NO_END_CHECK},
+    {"invalid_unknown_type", rule_current_param, "n: Foo", false, NO_END_CHECK},
+    {"invalid_number_name", rule_current_param, "5: Int", false, NO_END_CHECK},
+    {"invalid_keyword_name", rule_current_param, "if: Int", false, NO_END_CHECK},
+    {"invalid_type_keyword_name", rule_current_param, "Int: Int", false, NO_END_CHECK},
+    {"invalid_value_instead_of_type", rule_current_param, "n: 5", false, NO_END_CHECK},
 };
 
 /* parse_fun_params starts right after the opening brace */
 static const Rule_Case_t fun_params_cases[] = {
-    {"valid_empty", parse_fun_params, ")", true, CLOSING_BRACE_TOKEN},
-    {"valid_single", parse_fun_params, "n: Int)", true, CLOSING_BRACE_TOKEN},
-    {"valid_all_types", parse_fun_params, "n: Int, foo: Unit, bar: Boolean, lolrofl: Double, rofl: String)", true, CLOSING_BRACE_TOKEN},
-    {"invalid_number_param", parse_fun_params, "n: Int, foo: Unit, bar: Boolean, lolrofl: Double, rofl: String, 20: 999)", false, NO_END_CHECK},
-    {"invalid_trailing_comma", parse_fun_params, "n: Int,)", false, NO_END_CHECK},
-    {"invalid_double_comma", parse_fun_params, "n: Int,, m: Int)", false, NO_END_CHECK},
-    {"invalid_missing_type", parse_fun_params, "n:)", false, NO_END_CHECK},
-    {"invalid_unknown_type", parse_fun_params, "n: Int, m: Float)", false, NO_END_CHECK},
-    {"invalid_duplicate_name", parse_fun_params, "n: Int, n: Double)", false, NO_END_CHECK},
+    {"valid_empty", rule_fun_params, ")", true, CLOSING_BRACE_TOKEN},
+    {"valid_single", rule_fun_params, "n: Int)", true, CLOSING_BRACE_TOKEN},
+    {"valid_all_types", rule_fun_params, "n: Int, foo: Unit, bar: Boolean, lolrofl: Double, rofl: String)", true, CLOSING_BRACE_TOKEN},
+    {"invalid_number_param", rule_fun_params, "n: Int, foo: Unit, bar: Boolean, lolrofl: Double, rofl: String, 20: 999)", false, NO_END_CHECK},
+    {"invalid_trailing_comma", rule_fun_params, "n: Int,)", false, NO_END_CHECK},
+    {"invalid_double_comma", rule_fun_params, "n: Int,, m: Int)", false, NO_END_CHECK},
+    {"invalid_missing_type", rule_fun_params, "n:)", false, NO_END_CHECK},
+    {"invalid_unknown_type", rule_fun_params, "n: Int, m: Float)", false, NO_END_CHECK},
+    {"invalid_duplicate_name", rule_fun_params, "n: Int, n: Double)", false, NO_END_CHECK, REDEFINE_ERR},
 };
 
 static const Rule_Case_t fun_def_start_cases[] = {
-    {"valid_def", parse_fun_def_start, "def foo", true, IDENTIFIER_TOKEN},
-    {"valid_main_def", parse_fun_def_start, "@main def foo", true, IDENTIFIER_TOKEN},
-    {"invalid_missing_def", parse_fun_def_start, "foo", false, NO_END_CHECK},
-    {"invalid_main_without_def", parse_fun_def_start, "@main foo", false, NO_END_CHECK},
-    {"invalid_main_followed_by_number", parse_fun_def_start, "@main 5", false, NO_END_CHECK},
-    {"invalid_number", parse_fun_def_start, "5", false, NO_END_CHECK},
-    {"invalid_val", parse_fun_def_start, "val x", false, NO_END_CHECK},
+    {"valid_def", rule_fun_def_start, "def foo", true, IDENTIFIER_TOKEN},
+    {"valid_main_def", rule_fun_def_start, "@main def foo", true, IDENTIFIER_TOKEN},
+    {"invalid_missing_def", rule_fun_def_start, "foo", false, NO_END_CHECK},
+    {"invalid_main_without_def", rule_fun_def_start, "@main foo", false, NO_END_CHECK},
+    {"invalid_main_followed_by_number", rule_fun_def_start, "@main 5", false, NO_END_CHECK},
+    {"invalid_number", rule_fun_def_start, "5", false, NO_END_CHECK},
+    {"invalid_val", rule_fun_def_start, "val x", false, NO_END_CHECK},
 };
 
 /* parse_fun_def starts at the function name, right after def */
@@ -384,7 +473,18 @@ static const Rule_Case_t fun_def_cases[] = {
     {"valid_param_used_in_body", parse_fun_def, "foo(n: Int): Int = return n + 1", true, EOF_TOKEN},
     {"valid_declaration_body", parse_fun_def, "foo(): Unit = val x = 1 + 2", true, EOF_TOKEN},
     {"valid_return_ternary", parse_fun_def, "foo(n: Int): Int = return if n > 0 then n else 0", true, EOF_TOKEN},
-    {"invalid_return_type_mismatch", parse_fun_def, "foo(): Int = return \"text\"", false, NO_END_CHECK},
+    {"invalid_return_type_mismatch", parse_fun_def, "foo(): Int = return \"text\"", false, NO_END_CHECK, TYPE_ERR},
+    {"valid_return_expression", parse_fun_def, "foo(): Int = return a + 1", true, EOF_TOKEN},
+    {"valid_return_unary", parse_fun_def, "foo(): Int = return -a", true, EOF_TOKEN},
+    {"valid_return_negation", parse_fun_def, "foo(): Boolean = return !c", true, EOF_TOKEN},
+    {"valid_return_parenthesised", parse_fun_def, "foo(): Int = return (a + 1)", true, EOF_TOKEN},
+    {"valid_return_ternary_variables", parse_fun_def, "foo(): Int = return if c then 1 else 2", true, EOF_TOKEN},
+    {"valid_return_boolean_literal", parse_fun_def, "foo(): Boolean = return true", true, EOF_TOKEN},
+    {"valid_return_unit", parse_fun_def, "foo(): Unit = return ()", true, EOF_TOKEN},
+    {"valid_return_double", parse_fun_def, "foo(): Double = return b * 2.0", true, EOF_TOKEN},
+    {"invalid_return_value_in_unit_function", parse_fun_def, "foo(): Unit = return a", false, NO_END_CHECK, TYPE_ERR},
+    {"invalid_return_boolean_from_int_function", parse_fun_def, "foo(): Int = return c", false, NO_END_CHECK, TYPE_ERR},
+    {"invalid_name_is_variable", parse_fun_def, "a(): Unit = ()", false, NO_END_CHECK, REDEFINE_ERR},
     {"invalid_keyword_name", parse_fun_def, "while(): Unit = ()", false, NO_END_CHECK},
     {"invalid_missing_name", parse_fun_def, "(): Unit = ()", false, NO_END_CHECK},
     {"invalid_missing_params", parse_fun_def, "foo: Unit = ()", false, NO_END_CHECK},
@@ -398,13 +498,13 @@ static const Rule_Case_t fun_def_cases[] = {
 };
 
 static const Rule_Case_t fun_list_cases[] = {
-    {"valid_empty", parse_fun_list, "", true, EOF_TOKEN},
-    {"valid_single", parse_fun_list, "def f() = ()", true, EOF_TOKEN},
-    {"valid_main", parse_fun_list, "@main def main(): Unit = ()", true, EOF_TOKEN},
-    {"valid_two_functions", parse_fun_list, "def f() = ()\n@main def main(): Unit = ()", true, EOF_TOKEN},
-    {"invalid_bad_header", parse_fun_list, "def f( = ()", false, NO_END_CHECK},
-    {"invalid_second_function_bad", parse_fun_list, "def f() = ()\ndef g(): = ()", false, NO_END_CHECK},
-    {"invalid_main_without_def", parse_fun_list, "@main f() = ()", false, NO_END_CHECK},
+    {"valid_empty", rule_fun_list, "", true, EOF_TOKEN},
+    {"valid_single", rule_fun_list, "def f() = ()", true, EOF_TOKEN},
+    {"valid_main", rule_fun_list, "@main def main(): Unit = ()", true, EOF_TOKEN},
+    {"valid_two_functions", rule_fun_list, "def f() = ()\n@main def main(): Unit = ()", true, EOF_TOKEN},
+    {"invalid_bad_header", rule_fun_list, "def f( = ()", false, NO_END_CHECK},
+    {"invalid_second_function_bad", rule_fun_list, "def f() = ()\ndef g(): = ()", false, NO_END_CHECK},
+    {"invalid_main_without_def", rule_fun_list, "@main f() = ()", false, NO_END_CHECK},
 };
 
 static const Rule_Case_t var_declaration_cases[] = {
@@ -422,9 +522,9 @@ static const Rule_Case_t var_declaration_cases[] = {
     {"invalid_unknown_type", parse_var_declaration, "val x: Foo = 1", false, NO_END_CHECK},
     {"invalid_missing_expression", parse_var_declaration, "val x =", false, NO_END_CHECK},
     {"invalid_incomplete_expression", parse_var_declaration, "val x = 1 +", false, NO_END_CHECK},
-    {"invalid_undeclared_variable", parse_var_declaration, "val x = undeclared + 1", false, NO_END_CHECK},
-    {"invalid_operand_types", parse_var_declaration, "val x = a + s", false, NO_END_CHECK},
-    {"invalid_declared_type_mismatch", parse_var_declaration, "val x: String = 1", false, NO_END_CHECK},
+    {"invalid_undeclared_variable", parse_var_declaration, "val x = undeclared + 1", false, NO_END_CHECK, UNDEFINED_ERR},
+    {"invalid_operand_types", parse_var_declaration, "val x = a + s", false, NO_END_CHECK, TYPE_ERR},
+    {"invalid_declared_type_mismatch", parse_var_declaration, "val x: String = 1", false, NO_END_CHECK, TYPE_ERR},
     {"invalid_not_a_declaration", parse_var_declaration, "a = 1", false, NO_END_CHECK},
     {"valid_boolean_literal", parse_var_declaration, "var x: Boolean = true", true, EOF_TOKEN},
     {"valid_false_literal", parse_var_declaration, "val x = false || c", true, EOF_TOKEN},
@@ -434,11 +534,11 @@ static const Rule_Case_t var_declaration_cases[] = {
     {"valid_ternary", parse_var_declaration, "val x = if c then 1 else 2", true, EOF_TOKEN},
     {"valid_typed_ternary", parse_var_declaration, "val x: String = if a > 1 then s else \"none\"", true, EOF_TOKEN},
     {"valid_call_value", parse_var_declaration, "val x = f(a) + 1", true, EOF_TOKEN},
-    {"invalid_ternary_branch_types", parse_var_declaration, "val x = if c then 1 else s", false, NO_END_CHECK},
-    {"invalid_ternary_declared_type", parse_var_declaration, "val x: String = if c then 1 else 2", false, NO_END_CHECK},
-    {"invalid_self_reference", parse_var_declaration, "val x = x + 1", false, NO_END_CHECK},
+    {"invalid_ternary_branch_types", parse_var_declaration, "val x = if c then 1 else s", false, NO_END_CHECK, TYPE_ERR},
+    {"invalid_ternary_declared_type", parse_var_declaration, "val x: String = if c then 1 else 2", false, NO_END_CHECK, TYPE_ERR},
+    {"invalid_self_reference", parse_var_declaration, "val x = x + 1", false, NO_END_CHECK, UNDEFINED_ERR},
     {"invalid_keyword_name", parse_var_declaration, "val if = 1", false, NO_END_CHECK},
-    {"invalid_redeclared_constant", parse_var_declaration, "val k = 2", false, NO_END_CHECK},
+    {"invalid_redeclared_constant", parse_var_declaration, "val k = 2", false, NO_END_CHECK, REDEFINE_ERR},
 };
 
 /* parse_id_command_rest starts at the identifier */
@@ -451,7 +551,7 @@ static const Rule_Case_t id_command_cases[] = {
     {"valid_call_two_args", parse_id_command_rest, "f(a, 1 + 2)", true, EOF_TOKEN},
     {"invalid_missing_operator", parse_id_command_rest, "a 1", false, NO_END_CHECK},
     {"invalid_missing_expression", parse_id_command_rest, "a =", false, NO_END_CHECK},
-    {"invalid_undeclared_in_expression", parse_id_command_rest, "a = zz", false, NO_END_CHECK},
+    {"invalid_undeclared_in_expression", parse_id_command_rest, "a = zz", false, NO_END_CHECK, UNDEFINED_ERR},
     {"invalid_unclosed_call", parse_id_command_rest, "f(a", false, NO_END_CHECK},
     {"invalid_call_trailing_comma", parse_id_command_rest, "f(a,)", false, NO_END_CHECK},
     {"valid_assignment_ternary", parse_id_command_rest, "a = if c then 1 else 2", true, EOF_TOKEN},
@@ -463,10 +563,10 @@ static const Rule_Case_t id_command_cases[] = {
     {"valid_call_nested_call", parse_id_command_rest, "f(g(a), 1)", true, EOF_TOKEN},
     {"invalid_call_missing_comma", parse_id_command_rest, "f(a a)", false, NO_END_CHECK},
     {"invalid_call_leading_comma", parse_id_command_rest, "f(, a)", false, NO_END_CHECK},
-    {"invalid_assign_undeclared_target", parse_id_command_rest, "zz = 1", false, NO_END_CHECK},
-    {"invalid_assign_constant", parse_id_command_rest, "k = 1", false, NO_END_CHECK},
-    {"invalid_assign_wrong_type", parse_id_command_rest, "a = s", false, NO_END_CHECK},
-    {"invalid_assign_ternary_wrong_type", parse_id_command_rest, "s = if c then 1 else 2", false, NO_END_CHECK},
+    {"invalid_assign_undeclared_target", parse_id_command_rest, "zz = 1", false, NO_END_CHECK, UNDEFINED_ERR},
+    {"invalid_assign_constant", parse_id_command_rest, "k = 1", false, NO_END_CHECK, CONST_WRITE_ERR},
+    {"invalid_assign_wrong_type", parse_id_command_rest, "a = s", false, NO_END_CHECK, TYPE_ERR},
+    {"invalid_assign_ternary_wrong_type", parse_id_command_rest, "s = if c then 1 else 2", false, NO_END_CHECK, TYPE_ERR},
     {"invalid_call_variable", parse_id_command_rest, "a(1)", false, NO_END_CHECK},
 };
 
@@ -493,11 +593,11 @@ static const Rule_Case_t expression_cases[] = {
     {"invalid_ternary_missing_then", rule_expression, "if c 1 else 2", false, NO_END_CHECK},
     {"invalid_ternary_missing_else_value", rule_expression, "if c then 1 else", false, NO_END_CHECK},
     {"invalid_ternary_missing_condition", rule_expression, "if then 1 else 2", false, NO_END_CHECK},
-    {"invalid_ternary_non_boolean_condition", rule_expression, "if a then 1 else 2", false, NO_END_CHECK},
-    {"invalid_ternary_branch_types", rule_expression, "if c then 1 else s", false, NO_END_CHECK},
-    {"invalid_ternary_undeclared_branch", rule_expression, "if c then zz else 1", false, NO_END_CHECK},
-    {"invalid_operand_types", rule_expression, "s - 1", false, NO_END_CHECK},
-    {"invalid_boolean_arithmetic", rule_expression, "c + 1", false, NO_END_CHECK},
+    {"invalid_ternary_non_boolean_condition", rule_expression, "if a then 1 else 2", false, NO_END_CHECK, TYPE_ERR},
+    {"invalid_ternary_branch_types", rule_expression, "if c then 1 else s", false, NO_END_CHECK, TYPE_ERR},
+    {"invalid_ternary_undeclared_branch", rule_expression, "if c then zz else 1", false, NO_END_CHECK, UNDEFINED_ERR},
+    {"invalid_operand_types", rule_expression, "s - 1", false, NO_END_CHECK, TYPE_ERR},
+    {"invalid_boolean_arithmetic", rule_expression, "c + 1", false, NO_END_CHECK, TYPE_ERR},
 };
 
 static const Expression_Type_Case_t expression_type_cases[] = {
@@ -521,8 +621,8 @@ static const Symbol_Case_t symbol_cases[] = {
     {"val_inferred_string", parse_var_declaration, "val x = \"text\"", "x", STRING, 1},
     {"var_inferred_bool", parse_var_declaration, "var x = 1 < 2", "x", BOOL, 0},
     {"val_from_ternary", parse_var_declaration, "val x = if 1 < 2 then 1 else 2", "x", INT, 1},
-    {"param_int", parse_current_param, "n: Int", "n", INT, NO_CONSTANT_CHECK},
-    {"param_string", parse_current_param, "text: String", "text", STRING, NO_CONSTANT_CHECK},
+    {"param_int", rule_current_param, "n: Int", "n", INT, NO_CONSTANT_CHECK},
+    {"param_string", rule_current_param, "text: String", "text", STRING, NO_CONSTANT_CHECK},
 };
 
 /* parse_range_spec starts at to / until */
@@ -533,7 +633,7 @@ static const Rule_Case_t range_spec_cases[] = {
     {"invalid_unknown_keyword", parse_range_spec, "upto 10 do", false, NO_END_CHECK},
     {"invalid_missing_expression", parse_range_spec, "to do", false, NO_END_CHECK},
     {"invalid_by_missing_expression", parse_range_spec, "to 10 by do", false, NO_END_CHECK},
-    {"invalid_string_bound", parse_range_spec, "to s do", false, NO_END_CHECK},
+    {"invalid_string_bound", parse_range_spec, "to s do", false, NO_END_CHECK, TYPE_ERR},
 };
 
 /* parse_guards starts after the range, at if or do */
@@ -542,7 +642,7 @@ static const Rule_Case_t guards_cases[] = {
     {"valid_single", parse_guards, "if a > 2 do", true, IDENTIFIER_TOKEN},
     {"valid_multiple", parse_guards, "if a > 2 if c do", true, IDENTIFIER_TOKEN},
     {"invalid_missing_condition", parse_guards, "if do", false, NO_END_CHECK},
-    {"invalid_non_boolean_guard", parse_guards, "if a do", false, NO_END_CHECK},
+    {"invalid_non_boolean_guard", parse_guards, "if a do", false, NO_END_CHECK, TYPE_ERR},
 };
 
 static const Rule_Case_t loop_cases[] = {
@@ -565,10 +665,10 @@ static const Rule_Case_t loop_cases[] = {
     {"valid_for_variable_in_body", parse_loop, "for i <- 1 to 3 do val t = i + 1", true, EOF_TOKEN},
     {"valid_for_unary_start", parse_loop, "for i <- -1 to 3 do ()", true, EOF_TOKEN},
     {"valid_for_parenthesised_start", parse_loop, "for i <- (a + 1) to 3 do ()", true, EOF_TOKEN},
-    {"invalid_while_non_boolean", parse_loop, "while a do ()", false, NO_END_CHECK},
-    {"invalid_for_string_range", parse_loop, "for i <- 1 to s do ()", false, NO_END_CHECK},
-    {"invalid_for_string_start", parse_loop, "for i <- s to 3 do ()", false, NO_END_CHECK},
-    {"invalid_for_non_boolean_guard", parse_loop, "for i <- 1 to 3 if a do ()", false, NO_END_CHECK},
+    {"invalid_while_non_boolean", parse_loop, "while a do ()", false, NO_END_CHECK, TYPE_ERR},
+    {"invalid_for_string_range", parse_loop, "for i <- 1 to s do ()", false, NO_END_CHECK, TYPE_ERR},
+    {"invalid_for_string_start", parse_loop, "for i <- s to 3 do ()", false, NO_END_CHECK, TYPE_ERR},
+    {"invalid_for_non_boolean_guard", parse_loop, "for i <- 1 to 3 if a do ()", false, NO_END_CHECK, TYPE_ERR},
     {"invalid_for_keyword_variable", parse_loop, "for if <- 1 to 3 do ()", false, NO_END_CHECK},
 };
 
@@ -594,8 +694,8 @@ static const Rule_Case_t branching_cases[] = {
     {"valid_parenthesised_condition", parse_branching, "if (a < 1) then ()", true, EOF_TOKEN},
     {"valid_else_if", parse_branching, "if c then () else if a > 1 then () else ()", true, EOF_TOKEN},
     {"valid_assignments_in_branches", parse_branching, "if c then a = 1 else a = 2", true, EOF_TOKEN},
-    {"invalid_non_boolean_condition", parse_branching, "if a then ()", false, NO_END_CHECK},
-    {"invalid_string_condition", parse_branching, "if s then () else ()", false, NO_END_CHECK},
+    {"invalid_non_boolean_condition", parse_branching, "if a then ()", false, NO_END_CHECK, TYPE_ERR},
+    {"invalid_string_condition", parse_branching, "if s then () else ()", false, NO_END_CHECK, TYPE_ERR},
 };
 
 /* parse_optional_semicolon starts at the first semicolon */
@@ -608,7 +708,6 @@ static const Rule_Case_t optional_semicolon_cases[] = {
 static const Rule_Case_t block_cases[] = {
     {"valid_unit", parse_block, "()", true, EOF_TOKEN},
     {"valid_return", parse_block, "return", true, EOF_TOKEN},
-    {"valid_return_expression", parse_block, "return a + 1", true, EOF_TOKEN},
     {"valid_declaration", parse_block, "val x = 1", true, EOF_TOKEN},
     {"valid_sequence", parse_block, "val x = 1; val y = 2", true, EOF_TOKEN},
     {"valid_sequence_extra_semicolons", parse_block, "val x = 1;; ; val y = 2", true, EOF_TOKEN},
@@ -623,17 +722,11 @@ static const Rule_Case_t block_cases[] = {
     {"invalid_keyword_statement", parse_block, "then", false, NO_END_CHECK},
     {"invalid_assignment_to_number", parse_block, "5 = 1", false, NO_END_CHECK},
     {"invalid_second_statement", parse_block, "val x = 1; val = 2", false, NO_END_CHECK},
-    {"valid_return_unary", parse_block, "return -a", true, EOF_TOKEN},
-    {"valid_return_negation", parse_block, "return !c", true, EOF_TOKEN},
-    {"valid_return_parenthesised", parse_block, "return (a + 1)", true, EOF_TOKEN},
-    {"valid_return_ternary", parse_block, "return if c then 1 else 2", true, EOF_TOKEN},
-    {"valid_return_boolean_literal", parse_block, "return true", true, EOF_TOKEN},
-    {"valid_return_unit", parse_block, "return ()", true, EOF_TOKEN},
     {"valid_assignment_after_declaration", parse_block, "var x = 1; x = x + 1", true, EOF_TOKEN},
-    {"invalid_redeclaration", parse_block, "val x = 1; val x = 2", false, NO_END_CHECK},
-    {"invalid_assign_declared_val", parse_block, "val x = 1; x = 2", false, NO_END_CHECK},
-    {"invalid_assign_constant", parse_block, "k = 2", false, NO_END_CHECK},
-    {"invalid_use_before_declaration", parse_block, "val x = y; val y = 1", false, NO_END_CHECK},
+    {"invalid_redeclaration", parse_block, "val x = 1; val x = 2", false, NO_END_CHECK, REDEFINE_ERR},
+    {"invalid_assign_declared_val", parse_block, "val x = 1; x = 2", false, NO_END_CHECK, CONST_WRITE_ERR},
+    {"invalid_assign_constant", parse_block, "k = 2", false, NO_END_CHECK, CONST_WRITE_ERR},
+    {"invalid_use_before_declaration", parse_block, "val x = y; val y = 1", false, NO_END_CHECK, UNDEFINED_ERR},
     {"invalid_else_statement", parse_block, "else ()", false, NO_END_CHECK},
 };
 
@@ -642,58 +735,59 @@ static const Rule_Case_t block_cases[] = {
 /* ========================================================================= */
 
 static const Program_Case_t program_cases[] = {
-    {"valid_minimal", "import ifj26.*\n@main def main(): Unit = ()\n", true, 0},
-    {"valid_only_prologue", "import ifj26.*\n", true, 0},
-    {"valid_comments", "import ifj26.*\n// line comment\n/* block */ @main def main(): Unit = ()\n", true, 0},
-    {"valid_two_functions", "import ifj26.*\ndef f(n: Int): Int = return 1\n@main def main(): Unit = ()\n", true, 0},
-    {"valid_statements", "import ifj26.*\n@main def main(): Unit = val x = 1 + 2; val y: Double = 2.5\n", true, 0},
-    {"valid_newline_separated", "import ifj26.*\n\n/**\n  * comment test \n  *\n  */\ndef foo(n: Int): Int = \n  if n < 0 then\n    return 0\n  return n\n\n@main def bar(): Unit = \n  foo(1)\n", true, 0},
-    {"invalid_bare_return_in_int_function", "import ifj26.*\ndef foo(n: Int): Int = \n  if n < 0 then\n    return\n  return n\n", false, 0},
-    {"invalid_empty", "", false, 0},
-    {"invalid_missing_prologue", "@main def main(): Unit = ()\n", false, 0},
-    {"invalid_trailing_tokens", "import ifj26.*\n@main def main(): Unit = () )\n", false, 0},
-    {"invalid_main_without_def", "import ifj26.*\n@main foo\n", false, 0},
-    {"invalid_missing_body", "import ifj26.*\n@main def main(): Unit =\n", false, 0},
-    {"invalid_expressions", "import ifj26.*\n\n/**\n  * comment test \n  *\n  */\ndef foo(n: Int): Int = \n  var __ : Int = 1_000_000\n  var 67 + 21 * 011 = __ * 67", false, 0},
-    {"invalid_lexical_error_in_header", "import ifj26.*\ndef f$() = ()\n", false, 1},
-    {"invalid_lexical_error_in_expression", "import ifj26.*\ndef f() = val x = 1 $ 2\n", false, 1},
+    {"valid_minimal", "import ifj26.*\n@main def main(): Unit = ()\n", true, SUCCESS},
+    {"valid_only_prologue", "import ifj26.*\n", true, SUCCESS},
+    {"valid_comments", "import ifj26.*\n// line comment\n/* block */ @main def main(): Unit = ()\n", true, SUCCESS},
+    {"valid_two_functions", "import ifj26.*\ndef f(n: Int): Int = return 1\n@main def main(): Unit = ()\n", true, SUCCESS},
+    {"valid_statements", "import ifj26.*\n@main def main(): Unit = val x = 1 + 2; val y: Double = 2.5\n", true, SUCCESS},
+    {"valid_newline_separated", "import ifj26.*\n\n/**\n  * comment test \n  *\n  */\ndef foo(n: Int): Int = \n  if n < 0 then\n    return 0\n  return n\n\n@main def bar(): Unit = \n  foo(1)\n", true, SUCCESS},
+    {"invalid_bare_return_in_int_function", "import ifj26.*\ndef foo(n: Int): Int = \n  if n < 0 then\n    return\n  return n\n", false, TYPE_ERR},
+    {"invalid_empty", "", false, SYNTAX_ERR},
+    {"invalid_missing_prologue", "@main def main(): Unit = ()\n", false, SYNTAX_ERR},
+    {"invalid_trailing_tokens", "import ifj26.*\n@main def main(): Unit = () )\n", false, SYNTAX_ERR},
+    {"invalid_main_without_def", "import ifj26.*\n@main foo\n", false, SYNTAX_ERR},
+    {"invalid_missing_body", "import ifj26.*\n@main def main(): Unit =\n", false, SYNTAX_ERR},
+    {"invalid_expressions", "import ifj26.*\n\n/**\n  * comment test \n  *\n  */\ndef foo(n: Int): Int = \n  var __ : Int = 1_000_000\n  var 67 + 21 * 011 = __ * 67", false, SYNTAX_ERR},
+    {"invalid_lexical_error_in_header", "import ifj26.*\ndef f$() = ()\n", false, LEX_ERR},
+    {"invalid_lexical_error_in_expression", "import ifj26.*\ndef f() = val x = 1 $ 2\n", false, LEX_ERR},
 };
 
 /* Blocks are delimited by indentation, every program starts with the prologue */
 #define MAIN_HEADER "import ifj26.*\n@main def main(): Unit =\n"
 
 static const Program_Case_t layout_cases[] = {
-    {"valid_multi_statement_body", MAIN_HEADER "  val x = 1\n  val y = x + 1\n", true, 0},
-    {"valid_if_else_blocks", MAIN_HEADER "  var x = 1\n  if x < 2 then\n    x = 2\n  else\n    x = 3\n  x = x + 1\n", true, 0},
-    {"valid_multi_statement_branches", MAIN_HEADER "  var x = 1\n  if x < 2 then\n    x = 2\n    x = x * 2\n  else\n    x = 3\n    x = x * 3\n", true, 0},
-    {"valid_while_block", MAIN_HEADER "  var i = 0\n  while i < 10 do\n    i = i + 1\n    i = i * 1\n  i = 0\n", true, 0},
-    {"valid_for_block", MAIN_HEADER "  var sum = 0\n  for i <- 1 to 10 do\n    sum = sum + i\n  sum = 0\n", true, 0},
-    {"valid_nested_blocks_double_dedent", MAIN_HEADER "  var i = 0\n  while i < 3 do\n    if i == 1 then\n      i = i + 2\n  i = 5\n", true, 0},
-    {"valid_deep_nesting", MAIN_HEADER "  var i = 0\n  while i < 3 do\n    if i == 1 then\n      while i < 2 do\n        i = i + 1\n    else\n      i = i + 1\n  i = 0\n", true, 0},
-    {"valid_blank_and_comment_lines", MAIN_HEADER "  val x = 1\n\n  // comment\n  /* block */\n\n  val y = x\n", true, 0},
-    {"valid_blank_line_inside_nested_block", MAIN_HEADER "  var x = 1\n  if x < 2 then\n    x = 2\n\n    x = 3\n  x = 4\n", true, 0},
-    {"valid_semicolon_and_newline", MAIN_HEADER "  val x = 1; val y = 2\n  val z = x + y\n", true, 0},
-    {"valid_four_space_indentation", MAIN_HEADER "    var x = 1\n    if x > 0 then\n        x = 0\n    x = 2\n", true, 0},
-    {"valid_single_line_if_else", MAIN_HEADER "  var x = 1\n  if x < 2 then x = 2 else x = 3\n  x = 0\n", true, 0},
-    {"valid_else_if_chain", MAIN_HEADER "  var x = 1\n  if x < 0 then\n    x = 0\n  else if x < 10 then\n    x = 10\n  else\n    x = 20\n", true, 0},
-    {"valid_single_line_body_then_block_body", "import ifj26.*\ndef one(): Int = return 1\n@main def main(): Unit =\n  val x = one()\n  val y = x\n", true, 0},
-    {"valid_two_multiline_functions", "import ifj26.*\ndef add(x: Int, y: Int): Int =\n  val z = x + y\n  return z\n\n@main def main(): Unit =\n  val r = add(1, 2)\n", true, 0},
-    {"valid_sibling_blocks_same_name", MAIN_HEADER "  if 1 < 2 then\n    val t = 1\n  else\n    val t = \"a\"\n", true, 0},
-    {"valid_ternary_in_block", MAIN_HEADER "  val x = 5\n  val y = if x > 2 then x else 0\n  val z = y\n", true, 0},
-    {"invalid_body_not_indented", MAIN_HEADER "val x = 1\n", false, 0},
-    {"invalid_unexpected_indent", MAIN_HEADER "  val x = 1\n    val y = 2\n", false, 0},
-    {"invalid_dedent_to_unknown_level", MAIN_HEADER "  if 1 < 2 then\n      val x = 1\n    val y = 2\n", false, 0},
-    {"invalid_misaligned_else", MAIN_HEADER "  if 1 < 2 then\n    val x = 1\n    else\n    val y = 2\n", false, 0},
-    {"invalid_else_without_if", MAIN_HEADER "  val x = 1\n  else\n    val y = 2\n", false, 0},
-    {"invalid_two_statements_one_line", MAIN_HEADER "  val x = 1 val y = 2\n", false, 0},
-    {"invalid_empty_then_block", MAIN_HEADER "  if 1 < 2 then\n  val y = 2\n", false, 0},
-    {"invalid_empty_while_block", MAIN_HEADER "  while 1 < 2 do\n  val y = 2\n", false, 0},
-    {"invalid_statement_at_top_level", MAIN_HEADER "  val x = 1\nval y = 2\n", false, 0},
-    {"invalid_indented_function_definition", "import ifj26.*\n  def f(): Unit = ()\n", false, 0},
-    {"invalid_block_variable_out_of_scope", MAIN_HEADER "  if 1 < 2 then\n    val t = 1\n  val u = t\n", false, 0},
-    {"invalid_loop_variable_out_of_scope", MAIN_HEADER "  for i <- 1 to 3 do\n    val t = i\n  val u = i\n", false, 0},
-    {"invalid_function_scope_leak", "import ifj26.*\ndef f(): Unit =\n  val t = 1\n@main def main(): Unit =\n  val u = t\n", false, 0},
-    {"invalid_parameter_scope_leak", "import ifj26.*\ndef f(n: Int): Unit =\n  val t = n\n@main def main(): Unit =\n  val u = n\n", false, 0},
+    {"valid_multi_statement_body", MAIN_HEADER "  val x = 1\n  val y = x + 1\n", true, SUCCESS},
+    {"valid_if_else_blocks", MAIN_HEADER "  var x = 1\n  if x < 2 then\n    x = 2\n  else\n    x = 3\n  x = x + 1\n", true, SUCCESS},
+    {"valid_multi_statement_branches", MAIN_HEADER "  var x = 1\n  if x < 2 then\n    x = 2\n    x = x * 2\n  else\n    x = 3\n    x = x * 3\n", true, SUCCESS},
+    {"valid_while_block", MAIN_HEADER "  var i = 0\n  while i < 10 do\n    i = i + 1\n    i = i * 1\n  i = 0\n", true, SUCCESS},
+    {"valid_for_block", MAIN_HEADER "  var sum = 0\n  for i <- 1 to 10 do\n    sum = sum + i\n  sum = 0\n", true, SUCCESS},
+    {"valid_nested_blocks_double_dedent", MAIN_HEADER "  var i = 0\n  while i < 3 do\n    if i == 1 then\n      i = i + 2\n  i = 5\n", true, SUCCESS},
+    {"valid_deep_nesting", MAIN_HEADER "  var i = 0\n  while i < 3 do\n    if i == 1 then\n      while i < 2 do\n        i = i + 1\n    else\n      i = i + 1\n  i = 0\n", true, SUCCESS},
+    {"valid_blank_and_comment_lines", MAIN_HEADER "  val x = 1\n\n  // comment\n  /* block */\n\n  val y = x\n", true, SUCCESS},
+    {"valid_blank_line_inside_nested_block", MAIN_HEADER "  var x = 1\n  if x < 2 then\n    x = 2\n\n    x = 3\n  x = 4\n", true, SUCCESS},
+    {"valid_semicolon_and_newline", MAIN_HEADER "  val x = 1; val y = 2\n  val z = x + y\n", true, SUCCESS},
+    {"valid_four_space_indentation", MAIN_HEADER "    var x = 1\n    if x > 0 then\n        x = 0\n    x = 2\n", true, SUCCESS},
+    {"valid_single_line_if_else", MAIN_HEADER "  var x = 1\n  if x < 2 then x = 2 else x = 3\n  x = 0\n", true, SUCCESS},
+    {"valid_else_if_chain", MAIN_HEADER "  var x = 1\n  if x < 0 then\n    x = 0\n  else if x < 10 then\n    x = 10\n  else\n    x = 20\n", true, SUCCESS},
+    {"valid_single_line_body_then_block_body", "import ifj26.*\ndef one(): Int = return 1\n@main def main(): Unit =\n  val x = one()\n  val y = x\n", true, SUCCESS},
+    {"valid_two_multiline_functions", "import ifj26.*\ndef add(x: Int, y: Int): Int =\n  val z = x + y\n  return z\n\n@main def main(): Unit =\n  val r = add(1, 2)\n", true, SUCCESS},
+    {"valid_sibling_blocks_same_name", MAIN_HEADER "  if 1 < 2 then\n    val t = 1\n  else\n    val t = \"a\"\n", true, SUCCESS},
+    {"valid_ternary_in_block", MAIN_HEADER "  val x = 5\n  val y = if x > 2 then x else 0\n  val z = y\n", true, SUCCESS},
+    {"invalid_body_not_indented", MAIN_HEADER "val x = 1\n", false, SYNTAX_ERR},
+    {"invalid_unexpected_indent", MAIN_HEADER "  val x = 1\n    val y = 2\n", false, SYNTAX_ERR},
+    {"invalid_dedent_to_unknown_level", MAIN_HEADER "  if 1 < 2 then\n      val x = 1\n    val y = 2\n", false, SYNTAX_ERR},
+    {"invalid_misaligned_else", MAIN_HEADER "  if 1 < 2 then\n    val x = 1\n    else\n    val y = 2\n", false, SYNTAX_ERR},
+    {"invalid_else_without_if", MAIN_HEADER "  val x = 1\n  else\n    val y = 2\n", false, SYNTAX_ERR},
+    {"invalid_two_statements_one_line", MAIN_HEADER "  val x = 1 val y = 2\n", false, SYNTAX_ERR},
+    {"invalid_empty_then_block", MAIN_HEADER "  if 1 < 2 then\n  val y = 2\n", false, SYNTAX_ERR},
+    {"invalid_empty_while_block", MAIN_HEADER "  while 1 < 2 do\n  val y = 2\n", false, SYNTAX_ERR},
+    {"invalid_statement_at_top_level", MAIN_HEADER "  val x = 1\nval y = 2\n", false, SYNTAX_ERR},
+    {"invalid_indented_function_definition", "import ifj26.*\n  def f(): Unit = ()\n", false, SYNTAX_ERR},
+    {"invalid_block_variable_out_of_scope", MAIN_HEADER "  if 1 < 2 then\n    val t = 1\n  val u = t\n", false, UNDEFINED_ERR},
+    {"invalid_loop_variable_out_of_scope", MAIN_HEADER "  for i <- 1 to 3 do\n    val t = i\n  val u = i\n", false, UNDEFINED_ERR},
+    {"invalid_function_scope_leak", "import ifj26.*\ndef f(): Unit =\n  val t = 1\n@main def main(): Unit =\n  val u = t\n", false, UNDEFINED_ERR},
+    {"invalid_loop_variable_after_single_line_loop", MAIN_HEADER "  for i <- 1 to 3 do (); val u = i\n", false, UNDEFINED_ERR},
+    {"invalid_parameter_scope_leak", "import ifj26.*\ndef f(n: Int): Unit =\n  val t = n\n@main def main(): Unit =\n  val u = n\n", false, UNDEFINED_ERR},
 };
 
 /*
@@ -705,50 +799,56 @@ static const Program_Case_t layout_cases[] = {
 #define MAIN_LINE "import ifj26.*\n" MAIN_DEF
 
 static const Program_Case_t semantic_cases[] = {
-    {"valid_call_before_definition", MAIN_LINE "val x = later(1)\ndef later(n: Int): Int = return n\n", true, 0},
-    {"valid_call_statement_before_definition", MAIN_LINE "later(1)\ndef later(n: Int): Unit = ()\n", true, 0},
-    {"valid_recursion", "import ifj26.*\ndef fact(n: Int): Int = if n < 2 then return 1 else return n * fact(n - 1)\n" MAIN_DEF "val x = fact(5)\n", true, 0},
-    {"valid_same_parameter_name_in_two_functions", "import ifj26.*\ndef f(n: Int): Int = return n\ndef g(n: String): String = return n\n" MAIN_DEF "()\n", true, 0},
-    {"valid_same_local_name_other_type", "import ifj26.*\ndef f(): Unit = val x = 1\ndef g(): Unit = val x = \"a\"; val y: String = x\n" MAIN_DEF "()\n", true, 0},
-    {"valid_parameter_used", "import ifj26.*\ndef f(n: Int, m: Double): Double = return n * m\n" MAIN_DEF "val x = f(1, 2.5)\n", true, 0},
-    {"valid_builtin_calls", MAIN_LINE "print(\"hello\"); val n = readInt(); val l = strLength(\"abc\"); print(toStr(n + l))\n", true, 0},
-    {"valid_var_reassigned", MAIN_LINE "var x = 1; x = x + 1\n", true, 0},
-    {"valid_return_matches_type", "import ifj26.*\ndef f(): String = return \"a\"\n" MAIN_DEF "()\n", true, 0},
-    {"valid_boolean_literals", MAIN_LINE "val t = true; var f: Boolean = false; f = t && !f\n", true, 0},
-    {"valid_ternary", MAIN_LINE "val x = if 1 < 2 then 3 else 4; val y: Int = x\n", true, 0},
-    {"valid_unary_expressions", MAIN_LINE "val x = -1; val y = !(1 < 2); print(-x)\n", true, 0},
-    {"valid_call_result_in_expression", "import ifj26.*\ndef two(): Int = return 2\n" MAIN_DEF "val x = two() * 3 + two()\n", true, 0},
-    {"valid_loop_variable_in_body", MAIN_LINE "var s = 0; for i <- 1 to 3 do s = s + i\n", true, 0},
-    {"invalid_undeclared_variable", MAIN_LINE "val x = y\n", false, 0},
-    {"invalid_use_before_declaration", MAIN_LINE "val x = y; val y = 1\n", false, 0},
-    {"invalid_self_initialisation", MAIN_LINE "val x = x + 1\n", false, 0},
-    {"invalid_assign_to_undeclared", MAIN_LINE "zz = 1\n", false, 0},
-    {"invalid_assign_to_val", MAIN_LINE "val x = 1; x = 2\n", false, 0},
-    {"invalid_assign_to_parameter", "import ifj26.*\ndef f(n: Int): Unit = n = 1\n" MAIN_DEF "()\n", false, 0},
-    {"invalid_assign_wrong_type", MAIN_LINE "var x = 1; x = \"a\"\n", false, 0},
-    {"invalid_redeclaration_same_block", MAIN_LINE "val x = 1; val x = 2\n", false, 0},
-    {"invalid_variable_named_like_function", "import ifj26.*\ndef f(): Unit = ()\n" MAIN_DEF "val f = 1\n", false, 0},
-    {"invalid_duplicate_function", "import ifj26.*\ndef f(): Unit = ()\ndef f(): Unit = ()\n" MAIN_DEF "()\n", false, 0},
-    {"invalid_duplicate_main", MAIN_LINE "()\n" MAIN_DEF "()\n", false, 0},
-    {"invalid_undefined_function", MAIN_LINE "val x = nothere(1)\n", false, 0},
-    {"invalid_undefined_function_statement", MAIN_LINE "nothere(1)\n", false, 0},
-    {"invalid_call_wrong_argument_count", "import ifj26.*\ndef f(n: Int): Int = return n\n" MAIN_DEF "val x = f(1, 2)\n", false, 0},
-    {"invalid_call_statement_wrong_argument_count", "import ifj26.*\ndef f(n: Int): Unit = ()\n" MAIN_DEF "f()\n", false, 0},
-    {"invalid_call_wrong_argument_type", "import ifj26.*\ndef f(n: Int): Int = return n\n" MAIN_DEF "val x = f(\"a\")\n", false, 0},
-    {"invalid_late_call_wrong_argument_count", MAIN_LINE "val x = later(1, 2)\ndef later(n: Int): Int = return n\n", false, 0},
-    {"invalid_late_call_result_type", MAIN_LINE "val x: String = later(1)\ndef later(n: Int): Int = return n\n", false, 0},
-    {"invalid_builtin_wrong_argument_type", MAIN_LINE "val l = strLength(1)\n", false, 0},
-    {"invalid_builtin_wrong_argument_count", MAIN_LINE "print()\n", false, 0},
-    {"invalid_call_variable_as_function", MAIN_LINE "val x = 1; x(1)\n", false, 0},
-    {"invalid_unit_result_in_arithmetic", "import ifj26.*\ndef f(): Unit = ()\n" MAIN_DEF "val x = f() + 1\n", false, 0},
-    {"invalid_return_type_mismatch", "import ifj26.*\ndef f(): Int = return \"a\"\n" MAIN_DEF "()\n", false, 0},
-    {"invalid_return_value_in_unit_function", "import ifj26.*\ndef f(): Unit = return 1\n" MAIN_DEF "()\n", false, 0},
-    {"invalid_non_boolean_if_condition", MAIN_LINE "if 1 then print(1)\n", false, 0},
-    {"invalid_non_boolean_while_condition", MAIN_LINE "var i = 1; while i do i = 0\n", false, 0},
-    {"invalid_ternary_branch_types", MAIN_LINE "val x = if 1 < 2 then 1 else \"a\"\n", false, 0},
-    {"invalid_ternary_non_boolean_condition", MAIN_LINE "val x = if 1 then 1 else 2\n", false, 0},
-    {"invalid_declared_type_mismatch", MAIN_LINE "val x: Int = \"a\"\n", false, 0},
-    {"invalid_operand_types", MAIN_LINE "val x = 1 - \"a\"\n", false, 0},
+    {"valid_call_before_definition", MAIN_LINE "val x = later(1)\ndef later(n: Int): Int = return n\n", true, SUCCESS},
+    {"valid_call_statement_before_definition", MAIN_LINE "later(1)\ndef later(n: Int): Unit = ()\n", true, SUCCESS},
+    {"valid_recursion", "import ifj26.*\ndef fact(n: Int): Int = if n < 2 then return 1 else return n * fact(n - 1)\n" MAIN_DEF "val x = fact(5)\n", true, SUCCESS},
+    {"valid_same_parameter_name_in_two_functions", "import ifj26.*\ndef f(n: Int): Int = return n\ndef g(n: String): String = return n\n" MAIN_DEF "()\n", true, SUCCESS},
+    {"valid_same_local_name_other_type", "import ifj26.*\ndef f(): Unit = val x = 1\ndef g(): Unit = val x = \"a\"; val y: String = x\n" MAIN_DEF "()\n", true, SUCCESS},
+    {"valid_parameter_used", "import ifj26.*\ndef f(n: Int, m: Double): Double = return n * m\n" MAIN_DEF "val x = f(1, 2.5)\n", true, SUCCESS},
+    {"valid_builtin_calls", MAIN_LINE "print(\"hello\"); val n = readInt(); val l = strLength(\"abc\"); print(toStr(n + l))\n", true, SUCCESS},
+    {"valid_var_reassigned", MAIN_LINE "var x = 1; x = x + 1\n", true, SUCCESS},
+    {"valid_return_matches_type", "import ifj26.*\ndef f(): String = return \"a\"\n" MAIN_DEF "()\n", true, SUCCESS},
+    {"valid_boolean_literals", MAIN_LINE "val t = true; var f: Boolean = false; f = t && !f\n", true, SUCCESS},
+    {"valid_ternary", MAIN_LINE "val x = if 1 < 2 then 3 else 4; val y: Int = x\n", true, SUCCESS},
+    {"valid_unary_expressions", MAIN_LINE "val x = -1; val y = !(1 < 2); print(-x)\n", true, SUCCESS},
+    {"valid_call_result_in_expression", "import ifj26.*\ndef two(): Int = return 2\n" MAIN_DEF "val x = two() * 3 + two()\n", true, SUCCESS},
+    {"valid_loop_variable_in_body", MAIN_LINE "var s = 0; for i <- 1 to 3 do s = s + i\n", true, SUCCESS},
+    {"valid_untyped_function_after_typed_function", "import ifj26.*\ndef f(): Int = return 1\ndef g() = return ()\n" MAIN_DEF "()\n", true, SUCCESS},
+    {"valid_many_declarations_in_one_block", MAIN_LINE "val v0 = 0; val v1 = 1; val v2 = 2; val v3 = 3; val v4 = 4; val v5 = 5; val v6 = 6; val v7 = 7; val v8 = 8; val v9 = 9; val v10 = 10; val v11 = 11; val v12 = 12; val v13 = 13; val v14 = 14; val v15 = 15; val v16 = 16; val v17 = 17; val v18 = 18; val v19 = 19; val v20 = 20; val v21 = 21; val v22 = 22; val v23 = 23; val v24 = 24; val v25 = 25; val v26 = 26; val v27 = 27; val v28 = 28; val v29 = 29; val v30 = 30; val v31 = 31; val v32 = 32; val v33 = 33; val v34 = 34; val v35 = 35; val v36 = 36; val v37 = 37; val v38 = 38; val v39 = 39\n", true, SUCCESS},
+    {"valid_many_functions", "import ifj26.*\ndef f0(): Unit = ()\ndef f1(): Unit = ()\ndef f2(): Unit = ()\ndef f3(): Unit = ()\ndef f4(): Unit = ()\ndef f5(): Unit = ()\ndef f6(): Unit = ()\ndef f7(): Unit = ()\ndef f8(): Unit = ()\ndef f9(): Unit = ()\ndef f10(): Unit = ()\ndef f11(): Unit = ()\ndef f12(): Unit = ()\ndef f13(): Unit = ()\ndef f14(): Unit = ()\ndef f15(): Unit = ()\ndef f16(): Unit = ()\ndef f17(): Unit = ()\ndef f18(): Unit = ()\ndef f19(): Unit = ()\ndef f20(): Unit = ()\ndef f21(): Unit = ()\ndef f22(): Unit = ()\ndef f23(): Unit = ()\ndef f24(): Unit = ()\ndef f25(): Unit = ()\ndef f26(): Unit = ()\ndef f27(): Unit = ()\ndef f28(): Unit = ()\ndef f29(): Unit = ()\n" MAIN_DEF "()\n", true, SUCCESS},
+    {"valid_parameter_used_after_other_function", "import ifj26.*\ndef f(n: Int): Int = return n\ndef g(m: Int): Int = return m + 1\n" MAIN_DEF "()\n", true, SUCCESS},
+    {"invalid_undeclared_variable", MAIN_LINE "val x = y\n", false, UNDEFINED_ERR},
+    {"invalid_use_before_declaration", MAIN_LINE "val x = y; val y = 1\n", false, UNDEFINED_ERR},
+    {"invalid_self_initialisation", MAIN_LINE "val x = x + 1\n", false, UNDEFINED_ERR},
+    {"invalid_assign_to_undeclared", MAIN_LINE "zz = 1\n", false, UNDEFINED_ERR},
+    {"invalid_assign_to_val", MAIN_LINE "val x = 1; x = 2\n", false, CONST_WRITE_ERR},
+    {"invalid_assign_to_parameter", "import ifj26.*\ndef f(n: Int): Unit = n = 1\n" MAIN_DEF "()\n", false, CONST_WRITE_ERR},
+    {"invalid_assign_wrong_type", MAIN_LINE "var x = 1; x = \"a\"\n", false, TYPE_ERR},
+    {"invalid_redeclaration_same_block", MAIN_LINE "val x = 1; val x = 2\n", false, REDEFINE_ERR},
+    {"invalid_keyword_variable_name", MAIN_LINE "val while = 1\n", false, SYNTAX_ERR},
+    {"invalid_keyword_parameter_name", "import ifj26.*\ndef f(if: Int): Unit = ()\n" MAIN_DEF "()\n", false, SYNTAX_ERR},
+    {"invalid_variable_named_like_function", "import ifj26.*\ndef f(): Unit = ()\n" MAIN_DEF "val f = 1\n", false, REDEFINE_ERR},
+    {"invalid_duplicate_function", "import ifj26.*\ndef f(): Unit = ()\ndef f(): Unit = ()\n" MAIN_DEF "()\n", false, REDEFINE_ERR},
+    {"invalid_duplicate_main", MAIN_LINE "()\n" MAIN_DEF "()\n", false, REDEFINE_ERR},
+    {"invalid_undefined_function", MAIN_LINE "val x = nothere(1)\n", false, UNDEFINED_ERR},
+    {"invalid_undefined_function_statement", MAIN_LINE "nothere(1)\n", false, UNDEFINED_ERR},
+    {"invalid_call_wrong_argument_count", "import ifj26.*\ndef f(n: Int): Int = return n\n" MAIN_DEF "val x = f(1, 2)\n", false, FUN_ARG_ERR},
+    {"invalid_call_statement_wrong_argument_count", "import ifj26.*\ndef f(n: Int): Unit = ()\n" MAIN_DEF "f()\n", false, FUN_ARG_ERR},
+    {"invalid_call_wrong_argument_type", "import ifj26.*\ndef f(n: Int): Int = return n\n" MAIN_DEF "val x = f(\"a\")\n", false, FUN_ARG_ERR},
+    {"invalid_late_call_wrong_argument_count", MAIN_LINE "val x = later(1, 2)\ndef later(n: Int): Int = return n\n", false, FUN_ARG_ERR},
+    {"invalid_late_call_result_type", MAIN_LINE "val x: String = later(1)\ndef later(n: Int): Int = return n\n", false, TYPE_ERR},
+    {"invalid_builtin_wrong_argument_type", MAIN_LINE "val l = strLength(1)\n", false, FUN_ARG_ERR},
+    {"invalid_builtin_wrong_argument_count", MAIN_LINE "print()\n", false, FUN_ARG_ERR},
+    {"invalid_call_variable_as_function", MAIN_LINE "val x = 1; x(1)\n", false, UNDEFINED_ERR},
+    {"invalid_unit_result_in_arithmetic", "import ifj26.*\ndef f(): Unit = ()\n" MAIN_DEF "val x = f() + 1\n", false, TYPE_ERR},
+    {"invalid_return_type_mismatch", "import ifj26.*\ndef f(): Int = return \"a\"\n" MAIN_DEF "()\n", false, TYPE_ERR},
+    {"invalid_return_value_in_unit_function", "import ifj26.*\ndef f(): Unit = return 1\n" MAIN_DEF "()\n", false, TYPE_ERR},
+    {"invalid_non_boolean_if_condition", MAIN_LINE "if 1 then print(1)\n", false, TYPE_ERR},
+    {"invalid_non_boolean_while_condition", MAIN_LINE "var i = 1; while i do i = 0\n", false, TYPE_ERR},
+    {"invalid_ternary_branch_types", MAIN_LINE "val x = if 1 < 2 then 1 else \"a\"\n", false, TYPE_ERR},
+    {"invalid_ternary_non_boolean_condition", MAIN_LINE "val x = if 1 then 1 else 2\n", false, TYPE_ERR},
+    {"invalid_declared_type_mismatch", MAIN_LINE "val x: Int = \"a\"\n", false, TYPE_ERR},
+    {"invalid_operand_types", MAIN_LINE "val x = 1 - \"a\"\n", false, TYPE_ERR},
 };
 
 /* ========================================================================= */
@@ -929,7 +1029,7 @@ TEST test_expression_null_type(void) {
         FAILm("Test context creation error");
     }
 
-    bool init = init_parser(&ctx.parser, &ctx.buff, ctx.sym_table, ctx.input_stream);
+    bool init = context_init_parser(&ctx);
     bool value = init && parse_expression(&ctx.parser, &ctx.buff, ctx.sym_table, NULL, ctx.input_stream);
 
     context_close(&ctx, true);
@@ -1040,6 +1140,10 @@ int main(int argc, char **argv) {
  * tests if necessary. Both valid and invalid input should be checked - in the former case parsing
  * should return true, in the latter false. Make sure to add tests checking correct indentation and
  * block parsing. Add further tests for semantic checks."
+ *
+ * Znění třetího promptu (návratové kódy a rozsahy platnosti):
+ * "Update parser_tests.c with the new return codes and the scopes in mind. Make sure the intended
+ * functionality of the tests is once again achieved despite these changes."
  *
  * ============================================================================
  */

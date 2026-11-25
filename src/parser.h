@@ -3,6 +3,7 @@
 
 #include "scanner.h"
 #include "symtable.h"
+#include "helpful_structures.h"
 #include <stdbool.h>
 
 #define KEYWORD_COUNT 28
@@ -18,7 +19,7 @@
   }
 
 //Indices of keyword ids in the sym table
-enum {
+enum KEYWORD_IDS {
   DO_IDX,
   DOUBLE_IDX,
   ELSE_IDX,
@@ -49,12 +50,34 @@ enum {
   MAIN_IDX
 };
 
+typedef enum {
+  SUCCESS,
+  LEX_ERR,
+  SYNTAX_ERR,
+  UNDEFINED_ERR,
+  REDEFINE_ERR,
+  FUN_ARG_ERR,
+  TYPE_ERR,
+  CONST_WRITE_ERR,
+  OTHER_SEMANTIC_ERR = 10,
+  INTERNAL_ERR       = 99
+} Return_Code_t;
+
 typedef struct {
   Token_t current_token;
   Token_t next_token;
   unsigned int keyword_ids[KEYWORD_COUNT];
-  unsigned int return_code;
+  Return_Code_t return_code;
+  stack_t scope_stack;
+  sym_type_t current_return_type;
 } Parser_t;
+
+typedef struct {
+  unsigned int *keys;
+  int count;
+  int indentation;
+  bool is_indented;
+} Scope_t;
 
 /**
  * @brief Initializes the given parser, setting the current token to the first token, should only be called once
@@ -75,6 +98,52 @@ bool init_parser(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_tabl
 void parser_destroy(Parser_t *parser);
 
 /**
+ * @brief Enters a new scope, pushes it into the scope stack
+ * 
+ * @param parser pointer to the parser
+ * @param is_indented whether the scope we are entering is indented
+ * @returns true on success, false on failure
+ */
+bool scope_enter(Parser_t *parser, bool is_indented);
+
+/**
+ * @brief Leaves the current scope, pops it from the scope stack
+ * 
+ * @param parser pointer to the parser
+ * @param sym_table pointer to the sym table
+ * @returns true on success, false on failure
+ */
+bool scope_leave(Parser_t *parser, sym_table_t* sym_table);
+
+/**
+ * @brief Adds a symbol to the current scope
+ * 
+ * @param parser pointer to the parser
+ * @param sym_table pointer to the sym table
+ * @param identifier the symbol in question
+ * @returns true on success, false on failure
+ */
+bool add_sym_to_scope(Parser_t *parser, sym_table_t* sym_table, const char* identifier);
+
+/**
+ * @brief Looks for a symbol in the current scope, searches parent scopes if not found
+ * 
+ * @param parser pointer to the parser
+ * @param sym_table pointer to the sym table
+ * @param identifier the symbol in question
+ * @returns key of the symbol
+ */
+unsigned int find_sym_in_scope(Parser_t *parser, sym_table_t* sym_table, char* identifier);
+
+/**
+ * @brief Sets the parser's return code
+ * 
+ * @param parser pointer to the parser
+ * @param code the return code to set
+ */
+void set_parser_return_code(Parser_t *parser, Return_Code_t code);
+
+/**
  * @brief Requests the latest token from the lexer
  * 
  * @param token_addr pointer to the location to store the token in
@@ -83,7 +152,7 @@ void parser_destroy(Parser_t *parser);
  * @param input_stream which input stream to use, should be stdin outside of tests
  * @returns true on success, false on failure
  */
-bool request_token(Token_t* token_addr, unsigned int* return_code, Data_buff_t* data_buff, FILE* input_stream);
+bool request_token(Token_t* token_addr, Return_Code_t* return_code, Data_buff_t* data_buff, FILE* input_stream);
 
 /**
  * @brief Advances the parser structure to the next token, i.e. makes the next token the current token and requests a new token for next token
@@ -122,9 +191,10 @@ bool parse_program(Parser_t* parser, sym_table_t* sym_table, Data_buff_t* data_b
  * @param data_buff pointer to the data buffer
  * @param sym_table pointer to the sym table
  * @param input_stream which input stream to use, should be stdin outside of tests
+ * @param main_counter counts how many functions have @main
  * @returns true if parsed, false if parsing fails
  */
-bool parse_fun_list(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_table, FILE* input_stream);
+bool parse_fun_list(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_table, FILE* input_stream, unsigned int* main_counter);
 
 /**
  * @brief Parses a function definition, corresponds to the rule definice_funkce -> je_main def id ( params ) typ_opt = blok
@@ -144,9 +214,10 @@ bool parse_fun_def(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_ta
  * @param data_buff pointer to the data buffer
  * @param sym_table pointer to the sym table
  * @param input_stream which input stream to use, should be stdin outside of tests
+ * @param main_counter counts how many functions have @main
  * @returns true if parsed, false if parsing fails
  */
-bool parse_fun_def_start(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_table, FILE* input_stream);
+bool parse_fun_def_start(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_table, FILE* input_stream, unsigned int* main_counter);
 
 /**
  * @brief Parses the parameters of a function, corresponds to the rule params -> param rest_params | eps
@@ -155,9 +226,10 @@ bool parse_fun_def_start(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* 
  * @param data_buff pointer to the data buffer
  * @param sym_table pointer to the sym table
  * @param input_stream which input stream to use, should be stdin outside of tests
+ * @param arg_count pointer to the argument counter
  * @returns true if parsed, false if parsing fails
  */
-bool parse_fun_params(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_table, FILE* input_stream);
+bool parse_fun_params(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_table, FILE* input_stream, sym_type_t* types, unsigned int* arg_count);
 
 /**
  * @brief Parses the rest of the parameters of a function, corresponds to the rule rest_params -> , param rest_params | eps
@@ -166,9 +238,10 @@ bool parse_fun_params(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym
  * @param data_buff pointer to the data buffer
  * @param sym_table pointer to the sym table
  * @param input_stream which input stream to use, should be stdin outside of tests
+ * @param arg_count pointer to the argument counter
  * @returns true if parsed, false if parsing fails
  */
-bool parse_fun_params_rest(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_table, FILE* input_stream);
+bool parse_fun_params_rest(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_table, FILE* input_stream, sym_type_t* types, unsigned int* arg_count);
 
 /**
  * @brief Parses a single function parameter, corresponds to the rule param -> id : type
@@ -177,9 +250,10 @@ bool parse_fun_params_rest(Parser_t* parser, Data_buff_t* data_buff, sym_table_t
  * @param data_buff pointer to the data buffer
  * @param sym_table pointer to the sym table
  * @param input_stream which input stream to use, should be stdin outside of tests
+ * @param arg_count pointer to the argument counter
  * @returns true if parsed, false if parsing fails
  */
-bool parse_current_param(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_table, FILE* input_stream);
+bool parse_current_param(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_table, FILE* input_stream, sym_type_t* types, unsigned int* arg_count);
 
 /**
  * @brief Determines whether the type contained within the token is valid
@@ -231,9 +305,11 @@ bool parse_var_declaration(Parser_t* parser, Data_buff_t* data_buff, sym_table_t
  * @param data_buff pointer to the data buffer
  * @param sym_table pointer to the sym table
  * @param input_stream which input stream to use, should be stdin outside of tests
+ * @param arg_counter pointer to the argument counter
+ * @param fun_key the function's key in the symbol table
  * @returns true if parsed, false if parsing fails
  */
-bool parse_fun_args_rest(Parser_t* parser, Data_buff_t* data_buff, sym_table_t *sym_table, FILE* input_stream);
+bool parse_fun_args_rest(Parser_t* parser, Data_buff_t* data_buff, sym_table_t *sym_table, FILE* input_stream, unsigned int *arg_counter, unsigned int fun_key);
 
 /**
  * @brief Parses a function call's arguments, corresponds to the rule argumenty -> argument rest_args | eps
@@ -242,9 +318,10 @@ bool parse_fun_args_rest(Parser_t* parser, Data_buff_t* data_buff, sym_table_t *
  * @param data_buff pointer to the data buffer
  * @param sym_table pointer to the sym table
  * @param input_stream which input stream to use, should be stdin outside of tests
+ * @param fun_key the function's key in the symbol table
  * @returns true if parsed, false if parsing fails
  */
-bool parse_fun_args(Parser_t* parser, Data_buff_t* data_buff, sym_table_t *sym_table, FILE* input_stream);
+bool parse_fun_args(Parser_t* parser, Data_buff_t* data_buff, sym_table_t *sym_table, FILE* input_stream, unsigned int fun_key);
 
 /**
  * @brief Parses an assignment or function call, roughly corresponds to the rules id_prikaz -> id id_prikaz_rest and id_prikaz_rest -> = hodnota | ( argumenty )

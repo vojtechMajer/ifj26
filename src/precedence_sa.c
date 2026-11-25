@@ -136,17 +136,19 @@ int psa_error_cleanup(Stack_t *stack, Token_t *curr_token) {
   return -1;
 }
 
-int psa_stack_push(Stack_t *stack, Stack_Item_t item) {
-  if (stack->top >= PSA_STACK_CAPACITY)
+int psa_stack_push(Stack_t *stack, Stack_Item_t item, Return_Code_t *code) {
+  if (stack->top >= PSA_STACK_CAPACITY) {
+    *code = INTERNAL_ERR;
     return -1;
+  }
 
   stack->data[stack->top++] = item;
   return 0;
 }
 
-void psa_stack_init(Stack_t *stack) {
+void psa_stack_init(Stack_t *stack, Return_Code_t *code) {
   stack->top = 0;
-  psa_stack_push(stack, (Stack_Item_t){.symbol_type = PSA_DOLLAR});
+  psa_stack_push(stack, (Stack_Item_t){.symbol_type = PSA_DOLLAR}, code);
 }
 
 int psa_stack_top(Stack_t *stack) {
@@ -167,9 +169,11 @@ void psa_stack_free(Stack_t *stack) {
   stack->top = 0;
 }
 
-int psa_insert_handle_start(Stack_t *stack, int terminal_index) {
+int psa_insert_handle_start(Stack_t *stack, int terminal_index,
+                            Return_Code_t *code) {
   if (stack->top >= PSA_STACK_CAPACITY || terminal_index < 0 ||
       terminal_index >= stack->top) {
+    *code = INTERNAL_ERR;
     return -1;
   }
 
@@ -187,7 +191,7 @@ int psa_insert_handle_start(Stack_t *stack, int terminal_index) {
   return 0;
 }
 
-int psa_reduce(Stack_t *stack, sym_table_t *sym_table) {
+int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code) {
   int expression_start_index = -1;
   // find first < start of expression
   for (int i = stack->top - 1; i >= 0; i--) {
@@ -238,12 +242,16 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table) {
         return -1;
 
       unsigned int key = sym_lookup(sym_table, id_name);
-      if (!is_key_valid(sym_table, key))
-        return -1; // Undeclared identificator
+      if (!is_key_valid(sym_table, key)) {
+        *code = UNDEFINED_ERR;
+        return -1;
+      } // Undeclared identificator
       if (sym_get_arg_count(sym_table, key) != -1)
         return -1; // function call --> return to parser i guess
-      if (!sym_get_initilized(sym_table, key))
-        return -1; // uninitialized variable
+      if (!sym_get_initilized(sym_table, key)) {
+        *code = UNDEFINED_ERR;
+        return -1;
+      } // uninitialized variable
 
       result_type = sym_get_type_t(sym_table, key);
       if (result_type == FAILED || result_type == KEYWORD)
@@ -271,13 +279,17 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table) {
     sym_type_t operand_type = operand_sym->data.expr_type;
     if (operation_sym->data.token.type == MINUS_TOKEN) {
       // Operand is numeric
-      if (!psa_is_numeric_type(operand_type))
+      if (!psa_is_numeric_type(operand_type)) {
+        *code = TYPE_ERR;
         return -1;
+      }
       result_type = operand_type;
     } else if (operation_sym->data.token.type == NOT_TOKEN) {
       // Operand is BOOL or ANY
-      if (operand_type != BOOL && operand_type != ANY)
+      if (operand_type != BOOL && operand_type != ANY) {
+        *code = TYPE_ERR;
         return -1;
+      }
       result_type = BOOL;
     } else {
       return -1;
@@ -310,8 +322,10 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table) {
       result_type = psa_eval_expression_type(second_sym->data.token.type,
                                              first_sym->data.expr_type,
                                              third_sym->data.expr_type);
-      if (result_type == FAILED)
+      if (result_type == FAILED) {
+        *code = TYPE_ERR;
         return -1;
+      }
     } else {
       return -1;
     }
@@ -320,8 +334,10 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table) {
   }
 
   stack->top = expression_start_index;
-  return psa_stack_push(stack, (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
-                                              .data.expr_type = result_type});
+  return psa_stack_push(stack,
+                        (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
+                                       .data.expr_type = result_type},
+                        code);
 }
 
 PT_Index_t psa_token_to_ptable_index(const Token_t *token,
@@ -394,7 +410,7 @@ int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,
   }
 
   Stack_t stack;
-  psa_stack_init(&stack);
+  psa_stack_init(&stack, &parser->return_code);
 
   // counts braces
   int open_braces_count = 0;
@@ -438,15 +454,17 @@ int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,
 
       if (psa_stack_push(&stack,
                          (Stack_Item_t){.symbol_type = PSA_TERMINAL,
-                                        .data.token = parser->current_token}) ==
-          -1) {
+                                        .data.token = parser->current_token},
+                         &parser->return_code) == -1) {
+        parser->return_code = INTERNAL_ERR;
         return psa_error_cleanup(&stack, &parser->current_token);
       }
       ADVANCE_TOKEN_PSA();
       break;
 
     case PTE_LESSER:
-      if (psa_insert_handle_start(&stack, top_terminal_index) == -1)
+      if (psa_insert_handle_start(&stack, top_terminal_index,
+                                  &parser->return_code) == -1)
         return psa_error_cleanup(&stack, &parser->current_token);
 
       if (col == PT_OPENING_BRACE)
@@ -454,15 +472,16 @@ int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,
 
       if (psa_stack_push(&stack,
                          (Stack_Item_t){.symbol_type = PSA_TERMINAL,
-                                        .data.token = parser->current_token}) ==
-          -1) {
+                                        .data.token = parser->current_token},
+                         &parser->return_code) == -1) {
+        parser->return_code = INTERNAL_ERR;
         return psa_error_cleanup(&stack, &parser->current_token);
       }
       ADVANCE_TOKEN_PSA();
       break;
 
     case PTE_GREATER:
-      if (psa_reduce(&stack, sym_table) < 0)
+      if (psa_reduce(&stack, sym_table, &parser->return_code) < 0)
         return psa_error_cleanup(&stack, &parser->current_token);
       break;
 

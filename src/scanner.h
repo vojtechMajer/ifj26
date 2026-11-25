@@ -56,6 +56,7 @@ typedef struct Token_t {
   Token_Type_t type;
   Token_Data_t data;
   int indentation;
+  bool first_on_line;
 } Token_t;
 
 typedef struct data_buff
@@ -127,9 +128,10 @@ void data_buff_free(Data_buff_t* data_buff);
  * @param data_buff 
  * @param read_new_line bool check for determining wheter multi line string results to TOKEN_SPACE or TOKEN_NEW_LINE
  * @param indentation 
+ * @param first_on_line
  * @return Token_t final token
  */
-Token_t token_create(State_t state, Data_buff_t *data_buff, bool read_new_line, unsigned int indentation);
+Token_t token_create(State_t state, Data_buff_t *data_buff, bool read_new_line, unsigned int indentation, bool first_on_line);
 
 /**
  * @brief frees token allocated string data if toekn was already empty does nothing

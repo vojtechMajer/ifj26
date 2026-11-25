@@ -29,6 +29,7 @@ char is_stack_empty(stack_t *s);
 void stack_push(stack_t *s, void* p);
 void* stack_pop(stack_t *s);
 void* stack_peek(stack_t *s);
+void* stack_access(stack_t* s, unsigned int index);
 
 int linked_list_init(linked_list_t* list);
 char linked_list_insert(linked_list_t* list, void* p);

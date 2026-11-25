@@ -1,7 +1,7 @@
 #include "parser.h"
 #include "scanner.h"
 #define DATA_BUFF_BASE_CAP 8
-#define SYM_TABLE_DEFAULT_SIZE 51
+#define SYM_TABLE_DEFAULT_SIZE 1025
 
 int main(void) {
 
@@ -15,11 +15,13 @@ int main(void) {
   data_buff_free(&data_buff);
   sym_table_free(sym_table);
 
+  // parsing failed and return code is still 0, assume syntax error
+  if (!parse_return_value && parser.return_code == 0) {
+    return SYNTAX_ERR;
+  }
+
   if (parser.return_code != 0) {
     return parser.return_code;
-  }
-  if (parse_return_value == false) {
-    return 2;
   }
 
   return 0;

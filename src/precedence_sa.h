@@ -71,16 +71,18 @@ typedef struct Stack_t {
  *
  * @param stack
  * @param item terminal/non-terminal
+ * @param code pointer to the location to store the error code in
  * @return int 0 on success, -1 if stack is full
  */
-int psa_stack_push(Stack_t *stack, Stack_Item_t item);
+int psa_stack_push(Stack_t *stack, Stack_Item_t item, Return_Code_t *code);
 
 /**
  * @brief Pushes $ stack bottom symbol to an empty stack
  *
  * @param stack
+ * @param code pointer to the location to store the error code in
  */
-void psa_stack_init(Stack_t *stack);
+void psa_stack_init(Stack_t *stack, Return_Code_t *code);
 
 /**
  * @brief Returns index of the first terminal on stack from top to bottom
@@ -102,9 +104,10 @@ void psa_stack_free(Stack_t *stack);
  *
  * @param stack
  * @param terminal_index index of top terminal
+ * @param code pointer to the location to store the error code in
  * @return int -1 on error, 0 on success
  */
-int psa_insert_handle_start(Stack_t *stack, int terminal_index);
+int psa_insert_handle_start(Stack_t *stack, int terminal_index, Return_Code_t *code);
 
 /**
  * @brief Maps token to row/column index in the precedence table
@@ -135,9 +138,10 @@ int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table, sym_ty
  *
  * @param stack
  * @param sym_table symbol table for identifier lookup
+ * @param code pointer to the location to store the error code in
  * @return int 0 on success, -1 on syntax or type error
  */
-int psa_reduce(Stack_t *stack, sym_table_t *sym_table);
+int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code);
 
 /**
  * @brief is numeric

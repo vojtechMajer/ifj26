@@ -34,8 +34,9 @@ Token_t get_token(FILE *in, Data_buff_t *data_buff) {
   }
 
   if (read_symbol == EOF)
-    return (Token_t){.type = EOF_TOKEN};
+    return (Token_t){.type = EOF_TOKEN, .first_on_line = true};
 
+  bool first_on_line = previous_new_line;
   previous_new_line = false;
 
   ungetc(read_symbol, in); // return read non space character to stdin
@@ -59,8 +60,8 @@ Token_t get_token(FILE *in, Data_buff_t *data_buff) {
       if (data_buff_should_add(curr_state, read_symbol))
         data_buff->size--; // unget symbol from data_buff
 
-      Token_t token =
-          token_create(curr_state, data_buff, new_line_read, indentation);
+      Token_t token = token_create(curr_state, data_buff, new_line_read,
+                                   indentation, first_on_line);
       data_buff->size = 0; // reset current lenght to zero, for future use
 
       if (is_state_final(curr_state))
@@ -72,8 +73,8 @@ Token_t get_token(FILE *in, Data_buff_t *data_buff) {
   }
 
   if (is_state_final(curr_state)) {
-    Token_t token =
-        token_create(curr_state, data_buff, new_line_read, indentation);
+    Token_t token = token_create(curr_state, data_buff, new_line_read,
+                                 indentation, first_on_line);
     return token;
   } else
     return (Token_t){.type = INVALID_TOKEN};
@@ -147,10 +148,11 @@ bool data_buff_should_add(State_t curr_state, char read_symbol) {
 }
 
 Token_t token_create(State_t state, Data_buff_t *data_buff, bool read_new_line,
-                     unsigned int indentation) {
+                     unsigned int indentation, bool first_on_line) {
   Token_t token;
   token.type = state;
   token.indentation = indentation;
+  token.first_on_line = first_on_line;
 
   switch (state) {
   case STATE_LINE_STRING_F:
@@ -204,8 +206,10 @@ Token_t token_create(State_t state, Data_buff_t *data_buff, bool read_new_line,
   }
 
   default: /*Tokens without value*/
-    return (Token_t){
-        .type = state, .data = {.integer = -1}, .indentation = indentation};
+    return (Token_t){.type = state,
+                     .data = {.integer = -1},
+                     .indentation = indentation,
+                     .first_on_line = first_on_line};
   }
   return (Token_t){.type = -1};
 }

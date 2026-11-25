@@ -34,11 +34,11 @@ test_scanner: $(BIN)
 
 test_parser: $(BIN)
 	$(CC) -g -std=c11 -Wall -Werror -Wpedantic -MMD -MP -c tests/parser_tests.c -o tests/parser_tests.o
-	$(CC) src/fsm.o src/parser.o src/scanner.o src/symtable.o tests/parser_tests.o ./src/precedence_sa.o  -g -std=c11 -Wall -Werror -Wpedantic -MMD -MP -o tests/parser_test
+	$(CC) src/fsm.o src/parser.o src/scanner.o src/symtable.o tests/parser_tests.o ./src/precedence_sa.o ./src/helpful_structures.o  -g -std=c11 -Wall -Werror -Wpedantic -MMD -MP -o tests/parser_test
 	./tests/parser_test -v 3 | ./tests/greenest
 	rm ./tests/parser_test
 
-	$(CC) -std=c11 -Wall -Wextra -pedantic tests/psa_tests.c ./src/precedence_sa.o ./src/parser.o ./src/symtable.o -o ./tests/test_psa
+	$(CC) -std=c11 -Wall -Wextra -pedantic tests/psa_tests.c ./src/precedence_sa.o ./src/parser.o ./src/symtable.o ./src/helpful_structures.o -o ./tests/test_psa
 	./tests/test_psa -v 3 | ./tests/greenest
 	rm ./tests/test_psa
 clean:
