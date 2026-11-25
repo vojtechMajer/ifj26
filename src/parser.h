@@ -70,6 +70,7 @@ typedef struct {
   Return_Code_t return_code;
   stack_t scope_stack;
   sym_type_t current_return_type;
+  unsigned int next_scope_id;
 } Parser_t;
 
 typedef struct {
@@ -77,6 +78,7 @@ typedef struct {
   int count;
   int indentation;
   bool is_indented;
+  unsigned int id;
 } Scope_t;
 
 /**
@@ -297,31 +299,6 @@ bool parse_optional_type(Parser_t* parser, Data_buff_t* data_buff, sym_type_t* t
  * @returns true if parsed, false if parsing fails
  */
 bool parse_var_declaration(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_table, FILE* input_stream);
-
-/**
- * @brief Parses the rest of the function's arguments, corresponds to the rule rest_args -> , argument rest_args | eps
- * 
- * @param parser pointer to the parser structure to use for processing
- * @param data_buff pointer to the data buffer
- * @param sym_table pointer to the sym table
- * @param input_stream which input stream to use, should be stdin outside of tests
- * @param arg_counter pointer to the argument counter
- * @param fun_key the function's key in the symbol table
- * @returns true if parsed, false if parsing fails
- */
-bool parse_fun_args_rest(Parser_t* parser, Data_buff_t* data_buff, sym_table_t *sym_table, FILE* input_stream, unsigned int *arg_counter, unsigned int fun_key);
-
-/**
- * @brief Parses a function call's arguments, corresponds to the rule argumenty -> argument rest_args | eps
- * 
- * @param parser pointer to the parser structure to use for processing
- * @param data_buff pointer to the data buffer
- * @param sym_table pointer to the sym table
- * @param input_stream which input stream to use, should be stdin outside of tests
- * @param fun_key the function's key in the symbol table
- * @returns true if parsed, false if parsing fails
- */
-bool parse_fun_args(Parser_t* parser, Data_buff_t* data_buff, sym_table_t *sym_table, FILE* input_stream, unsigned int fun_key);
 
 /**
  * @brief Parses an assignment or function call, roughly corresponds to the rules id_prikaz -> id id_prikaz_rest and id_prikaz_rest -> = hodnota | ( argumenty )

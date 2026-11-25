@@ -113,10 +113,10 @@ sym_type_t psa_eval_expression_type(Token_Type_t op, sym_type_t left_type,
 
   case EQUALS_TOKEN:
   case NOT_EQUALS_TOKEN:
-  // ANY is for testing only
+    // ANY is for testing only
     if (right_type == UNSET || right_type == UNSET)
       return FAILED;
-    if ((psa_is_numeric_type(left_type) && psa_is_numeric_type(right_type) )||
+    if ((psa_is_numeric_type(left_type) && psa_is_numeric_type(right_type)) ||
         (left_type == right_type) || (left_type == ANY || right_type == ANY)) {
       return BOOL;
     } else
@@ -208,8 +208,10 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code) {
     }
   }
   // < not found
-  if (expression_start_index == -1)
+  if (expression_start_index == -1) {
+    *code = SYNTAX_ERR;
     return -1;
+  }
 
   // reduction size
   // 0 1 2 3 4
@@ -499,8 +501,8 @@ int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,
 
           if (psa_stack_push(&stack,
                              (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
-                                            .data.expr_type = func_ret_type}, &parser->return_code) ==
-              -1) {
+                                            .data.expr_type = func_ret_type},
+                             &parser->return_code) == -1) {
             return psa_error_cleanup(&stack, &parser->current_token);
           }
           break;
@@ -557,6 +559,7 @@ int psa_parse_function_call(Parser_t *parser, Data_buff_t *data_buff,
   // TODO: přidat ji na seznam
   unsigned int key = sym_lookup(sym_table, func_identificator);
   if (!is_key_valid(sym_table, key)) {
+    set_parser_return_code(parser, UNDEFINED_ERR);
     return -1; // Nedeklarovaná funkce
   }
 
@@ -568,6 +571,7 @@ int psa_parse_function_call(Parser_t *parser, Data_buff_t *data_buff,
   sym_type_t function_return_type = sym_get_type_t(sym_table, key);
   if (function_return_type == FAILED || function_return_type == KEYWORD ||
       function_return_type == UNSET) {
+    set_parser_return_code(parser, TYPE_ERR);
     return -1;
   }
 
@@ -581,6 +585,7 @@ int psa_parse_function_call(Parser_t *parser, Data_buff_t *data_buff,
   // 2.  asd() -> tokens {asd, unit}
   if (parser->current_token.type == UNIT_TOKEN) {
     if (expected_args != 0) {
+      set_parser_return_code(parser, FUN_ARG_ERR);
       return -1;
     }
     if (!advance_token(parser, data_buff, input_stream)) {
@@ -604,6 +609,7 @@ int psa_parse_function_call(Parser_t *parser, Data_buff_t *data_buff,
   if (parser->current_token.type != CLOSING_BRACE_TOKEN) {
     while (true) {
       if (arg_index >= expected_args) {
+        set_parser_return_code(parser, FUN_ARG_ERR);
         return -1; // too many arguments
       }
 
@@ -617,10 +623,12 @@ int psa_parse_function_call(Parser_t *parser, Data_buff_t *data_buff,
       sym_type_t expected_type =
           sym_get_nth_arg_type(sym_table, key, arg_index);
       if (expected_type == FAILED) {
+        set_parser_return_code(parser, FUN_ARG_ERR);
         return -1;
       }
       if (expected_type != ANY && arg_type != ANY &&
           expected_type != arg_type) {
+        set_parser_return_code(parser, FUN_ARG_ERR);
         return -1; // argument missmatch
       }
 
@@ -638,6 +646,7 @@ int psa_parse_function_call(Parser_t *parser, Data_buff_t *data_buff,
 
   if (parser->current_token.type != CLOSING_BRACE_TOKEN ||
       arg_index != expected_args) {
+    set_parser_return_code(parser, FUN_ARG_ERR);
     return -1; // missing ')' or arguments
   }
 

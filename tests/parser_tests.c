@@ -150,7 +150,36 @@ static Return_Code_t program_exit_code(bool parse_result, Return_Code_t return_c
     return return_code;
 }
 
+/**
+ * @brief Puts the scanner's line state (kept in static variables between calls) into a known state
+ *
+ * Whether the first token of a test counts as first on its line would otherwise depend on how
+ * the source of the previous test ended. Scanning "\n" leaves the scanner at the start of a line,
+ * scanning "x" leaves it in the middle of one
+ */
+static void scanner_set_line_start(bool at_line_start) {
+    FILE* input = setup_test_input(at_line_start ? "\n" : "x");
+    if (input == NULL) {
+        return;
+    }
+    Data_buff_t buff = data_buff_init(DATA_BUFF_BASE_CAP);
+    if (buff.data != NULL) {
+        Token_t token;
+        do {
+            token = get_token(input, &buff, NL_OPTIONAL);
+            token_free(token);
+        } while (token.type != EOF_TOKEN && token.type != INVALID_TOKEN && token.type != MEMORY_ERROR);
+    }
+    data_buff_free(&buff);
+    fclose(input);
+}
+
+/**
+ * @brief Opens a test context, the first token of the source is scanned as if it were
+ * in the middle of a line, like the right side of "=" or a body after "then"
+ */
 static bool context_open(Test_Context_t* ctx, const char* source, bool declare_variables) {
+    scanner_set_line_start(false);
     ctx->input_stream = setup_test_input(source);
     if (ctx->input_stream == NULL) {
         return false;
@@ -233,14 +262,22 @@ static bool rule_fun_list(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_
     return parse_fun_list(parser, buff, sym_table, input_stream, &main_counter);
 }
 
+/**
+ * @brief Rules parsing a function header expect it to start a line at indentation 0
+ */
+static bool rule_starts_line(Rule_Fn_t rule) {
+    return rule == rule_fun_def_start || rule == rule_fun_list;
+}
+
+/* parse_current_param allows up to MAG_MAX_SIZE parameters, the array must be able to hold them */
 static bool rule_fun_params(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream) {
-    sym_type_t types[8];
+    sym_type_t types[MAG_MAX_SIZE];
     unsigned int arg_count = 0;
     return parse_fun_params(parser, buff, sym_table, input_stream, types, &arg_count);
 }
 
 static bool rule_current_param(Parser_t* parser, Data_buff_t* buff, sym_table_t* sym_table, FILE* input_stream) {
-    sym_type_t types[8];
+    sym_type_t types[MAG_MAX_SIZE];
     unsigned int arg_count = 0;
     return parse_current_param(parser, buff, sym_table, input_stream, types, &arg_count);
 }
@@ -253,6 +290,9 @@ TEST test_rule_case(const Rule_Case_t* test_case) {
     Test_Context_t ctx;
     if (!context_open(&ctx, test_case->source, true)) {
         FAILm("Test context creation error");
+    }
+    if (rule_starts_line(test_case->rule)) {
+        scanner_set_line_start(true);
     }
 
     bool init = context_init_parser(&ctx);
@@ -284,6 +324,8 @@ TEST test_program_case(const Program_Case_t* test_case) {
     if (!context_open(&ctx, test_case->source, false)) {
         FAILm("Test context creation error");
     }
+    /* a source file starts at the start of a line */
+    scanner_set_line_start(true);
 
     /* the program is parsed in a child process so that a crash fails only this test */
     fflush(NULL);
@@ -598,6 +640,7 @@ static const Rule_Case_t expression_cases[] = {
     {"invalid_ternary_undeclared_branch", rule_expression, "if c then zz else 1", false, NO_END_CHECK, UNDEFINED_ERR},
     {"invalid_operand_types", rule_expression, "s - 1", false, NO_END_CHECK, TYPE_ERR},
     {"invalid_boolean_arithmetic", rule_expression, "c + 1", false, NO_END_CHECK, TYPE_ERR},
+    {"invalid_string_plus_int", rule_expression, "s + 1", false, NO_END_CHECK, TYPE_ERR},
 };
 
 static const Expression_Type_Case_t expression_type_cases[] = {
@@ -613,6 +656,8 @@ static const Expression_Type_Case_t expression_type_cases[] = {
     {"ternary_int", "if c then 1 else 2", INT},
     {"ternary_string", "if c then s else \"text\"", STRING},
     {"ternary_bool", "if a > 1 then c else false", BOOL},
+    {"string_concatenation", "s + \"text\"", STRING},
+    {"string_comparison", "s < s", BOOL},
 };
 
 static const Symbol_Case_t symbol_cases[] = {
@@ -736,7 +781,7 @@ static const Rule_Case_t block_cases[] = {
 
 static const Program_Case_t program_cases[] = {
     {"valid_minimal", "import ifj26.*\n@main def main(): Unit = ()\n", true, SUCCESS},
-    {"valid_only_prologue", "import ifj26.*\n", true, SUCCESS},
+    {"invalid_only_prologue", "import ifj26.*\n", false, UNDEFINED_ERR},
     {"valid_comments", "import ifj26.*\n// line comment\n/* block */ @main def main(): Unit = ()\n", true, SUCCESS},
     {"valid_two_functions", "import ifj26.*\ndef f(n: Int): Int = return 1\n@main def main(): Unit = ()\n", true, SUCCESS},
     {"valid_statements", "import ifj26.*\n@main def main(): Unit = val x = 1 + 2; val y: Double = 2.5\n", true, SUCCESS},
@@ -746,6 +791,7 @@ static const Program_Case_t program_cases[] = {
     {"invalid_missing_prologue", "@main def main(): Unit = ()\n", false, SYNTAX_ERR},
     {"invalid_trailing_tokens", "import ifj26.*\n@main def main(): Unit = () )\n", false, SYNTAX_ERR},
     {"invalid_main_without_def", "import ifj26.*\n@main foo\n", false, SYNTAX_ERR},
+    {"invalid_function_definition_on_same_line", "import ifj26.*\n@main def main(): Unit = () def f() = ()\n", false, SYNTAX_ERR},
     {"invalid_missing_body", "import ifj26.*\n@main def main(): Unit =\n", false, SYNTAX_ERR},
     {"invalid_expressions", "import ifj26.*\n\n/**\n  * comment test \n  *\n  */\ndef foo(n: Int): Int = \n  var __ : Int = 1_000_000\n  var 67 + 21 * 011 = __ * 67", false, SYNTAX_ERR},
     {"invalid_lexical_error_in_header", "import ifj26.*\ndef f$() = ()\n", false, LEX_ERR},
@@ -786,7 +832,7 @@ static const Program_Case_t layout_cases[] = {
     {"invalid_block_variable_out_of_scope", MAIN_HEADER "  if 1 < 2 then\n    val t = 1\n  val u = t\n", false, UNDEFINED_ERR},
     {"invalid_loop_variable_out_of_scope", MAIN_HEADER "  for i <- 1 to 3 do\n    val t = i\n  val u = i\n", false, UNDEFINED_ERR},
     {"invalid_function_scope_leak", "import ifj26.*\ndef f(): Unit =\n  val t = 1\n@main def main(): Unit =\n  val u = t\n", false, UNDEFINED_ERR},
-    {"invalid_loop_variable_after_single_line_loop", MAIN_HEADER "  for i <- 1 to 3 do (); val u = i\n", false, UNDEFINED_ERR},
+    {"invalid_loop_variable_after_single_line_loop", MAIN_HEADER "  for i <- 1 to 3 do ()\n  val u = i\n", false, UNDEFINED_ERR},
     {"invalid_parameter_scope_leak", "import ifj26.*\ndef f(n: Int): Unit =\n  val t = n\n@main def main(): Unit =\n  val u = n\n", false, UNDEFINED_ERR},
 };
 
@@ -834,6 +880,7 @@ static const Program_Case_t semantic_cases[] = {
     {"invalid_undefined_function_statement", MAIN_LINE "nothere(1)\n", false, UNDEFINED_ERR},
     {"invalid_call_wrong_argument_count", "import ifj26.*\ndef f(n: Int): Int = return n\n" MAIN_DEF "val x = f(1, 2)\n", false, FUN_ARG_ERR},
     {"invalid_call_statement_wrong_argument_count", "import ifj26.*\ndef f(n: Int): Unit = ()\n" MAIN_DEF "f()\n", false, FUN_ARG_ERR},
+    {"invalid_call_statement_too_few_arguments", "import ifj26.*\ndef f(n: Int, m: Int): Unit = ()\n" MAIN_DEF "f(1)\n", false, FUN_ARG_ERR},
     {"invalid_call_wrong_argument_type", "import ifj26.*\ndef f(n: Int): Int = return n\n" MAIN_DEF "val x = f(\"a\")\n", false, FUN_ARG_ERR},
     {"invalid_late_call_wrong_argument_count", MAIN_LINE "val x = later(1, 2)\ndef later(n: Int): Int = return n\n", false, FUN_ARG_ERR},
     {"invalid_late_call_result_type", MAIN_LINE "val x: String = later(1)\ndef later(n: Int): Int = return n\n", false, TYPE_ERR},
@@ -1144,6 +1191,10 @@ int main(int argc, char **argv) {
  * Znění třetího promptu (návratové kódy a rozsahy platnosti):
  * "Update parser_tests.c with the new return codes and the scopes in mind. Make sure the intended
  * functionality of the tests is once again achieved despite these changes."
+ *
+ * Znění čtvrtého promptu (odsazení a first_on_line):
+ * "Update the tests in parser_tests.c so that their intended functionality is restored in case
+ * a change in the code broke them. Don't add new tests unless a specific change warrants one."
  *
  * ============================================================================
  */
