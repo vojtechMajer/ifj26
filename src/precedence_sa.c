@@ -6,7 +6,8 @@
  */
 
 #include "precedence_sa.h"
-
+#include <string.h>
+#include <stdlib.h>
 // The contents of this variable were filled using AI, consult the bottom of the
 // file for details
 static const Precedence_Table_Element_t precedence_table[PT_COUNT][PT_COUNT] = {
@@ -558,9 +559,8 @@ int psa_parse_function_call(Parser_t *parser, Data_buff_t *data_buff,
   // Zatím řeknu že je chyb
   // TODO: přidat ji na seznam
   unsigned int key = sym_lookup(sym_table, func_identificator);
-  if (!is_key_valid(sym_table, key)) {
-    set_parser_return_code(parser, UNDEFINED_ERR);
-    return -1; // Nedeklarovaná funkce
+  if (!is_key_valid(sym_table, key)) {    
+    return psa_speculative_function(parser, data_buff,sym_table,input_stream,ret_type); // Nedeklarovaná funkce
   }
 
   int expected_args = sym_get_arg_count(sym_table, key);
@@ -656,6 +656,152 @@ int psa_parse_function_call(Parser_t *parser, Data_buff_t *data_buff,
   }
 
   *ret_type = function_return_type;
+  return 0;
+}
+
+sym_t *find_or_create_speculative_function(Parser_t *parser, sym_table_t *sym_table, const char *identifier) {
+  linked_list_t *list = &parser->sp_functions;
+  linked_list_set_head_active(list);
+  
+  for (int i = 0; i < list->size; i++) {
+    sym_t *tmp = linked_list_get_data(list);
+    if (tmp && tmp->identifier && strcmp(tmp->identifier, identifier) == 0) {
+      return tmp;
+    }
+    linked_list_next(list);
+  }
+
+  // Not found -> create new
+  sym_t *tmp = calloc(1, sizeof(sym_t));
+  if (tmp == NULL) return NULL;
+
+  size_t len = strlen(identifier) + 1;
+  tmp->identifier = malloc(len);
+  if (tmp->identifier == NULL) {
+    free(tmp);
+    return NULL;
+  }
+  memcpy(tmp->identifier, identifier, len);
+  
+  tmp->arg_count = 0;
+  tmp->arg_type = NULL;
+  tmp->type = UNSET;
+
+  linked_list_insert(list, tmp);
+  return tmp;
+}
+
+
+bool parse_speculative_arguments(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,FILE *input_stream, sym_t *tmp) {
+  if (!advance_token(parser, data_buff, input_stream)) return false;
+
+  if (parser->current_token.type == UNIT_TOKEN) {
+    return advance_token(parser, data_buff, input_stream);
+  }
+
+  if (parser->current_token.type != OPENING_BRACE_TOKEN) return false;
+  if (!advance_token(parser, data_buff, input_stream)) return false;
+
+  if (parser->current_token.type != CLOSING_BRACE_TOKEN) {
+    while (true) {
+      sym_type_t arg_type = UNSET;
+      if (!parse_expression(parser, data_buff, sym_table, &arg_type,input_stream)) {
+        return false;
+      }
+
+      tmp->arg_count++;
+      tmp->arg_type = realloc(tmp->arg_type, sizeof(sym_type_t) * tmp->arg_count);
+      tmp->arg_type[tmp->arg_count - 1] = arg_type;
+
+      if (parser->current_token.type == COMMA_TOKEN) {
+        if (!advance_token(parser, data_buff, input_stream)) return false;
+      } else {
+        break;
+      }
+    }
+  }
+
+  if (parser->current_token.type != CLOSING_BRACE_TOKEN) {
+    set_parser_return_code(parser, FUN_ARG_ERR);
+    return false;
+  }
+
+  return advance_token(parser, data_buff, input_stream);
+}
+
+bool validate_speculative_arguments(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,FILE *input_stream, sym_t *tmp) {
+  if (!advance_token(parser, data_buff, input_stream)) return false;
+
+  if (parser->current_token.type == UNIT_TOKEN) {
+    if (tmp->arg_count != 0) {
+      set_parser_return_code(parser, FUN_ARG_ERR);
+      return false;
+    }
+    return advance_token(parser, data_buff, input_stream);
+  }
+
+  if (parser->current_token.type != OPENING_BRACE_TOKEN) return false;
+  if (!advance_token(parser, data_buff, input_stream)) return false;
+
+  int arg_index = 0;
+  if (parser->current_token.type != CLOSING_BRACE_TOKEN) {
+    while (true) {
+      if (arg_index >= tmp->arg_count) {
+        set_parser_return_code(parser, FUN_ARG_ERR);
+        return false;
+      }
+
+      sym_type_t arg_type = UNSET;
+      if (!parse_expression(parser, data_buff, sym_table, &arg_type,input_stream)) {
+        return false;
+      }
+
+      sym_type_t expected_type = tmp->arg_type[arg_index];
+      if (expected_type != ANY && arg_type != ANY && expected_type != arg_type) {
+        set_parser_return_code(parser, TYPE_ERR);
+        return false;
+      }
+
+      arg_index++;
+
+      if (parser->current_token.type == COMMA_TOKEN) {
+        if (!advance_token(parser, data_buff, input_stream)) return false;
+      } else {
+        break;
+      }
+    }
+  }
+
+  if (parser->current_token.type != CLOSING_BRACE_TOKEN || arg_index != tmp->arg_count) {
+    set_parser_return_code(parser, FUN_ARG_ERR);
+    return false;
+  }
+
+  return advance_token(parser, data_buff, input_stream);
+}
+
+int psa_speculative_function(Parser_t *parser, Data_buff_t *data_buff,
+                            sym_table_t *sym_table, FILE *input_stream,
+                            sym_type_t *ret_type)
+{
+  char *id_data = parser->current_token.data.string.data;
+  if (!id_data) return -1;
+
+  sym_t *tmp = find_or_create_speculative_function(parser, sym_table, id_data);
+  if (!tmp) return -1;
+
+  bool first_time = (tmp->arg_type == NULL && tmp->arg_count == 0); 
+
+  bool success = false;
+  if (first_time) {
+    success = parse_speculative_arguments(parser, data_buff, sym_table,input_stream ,tmp);
+  } else {
+    success = validate_speculative_arguments(parser, data_buff, sym_table,input_stream ,tmp);
+  }
+
+  if (!success) return -1;
+
+  *ret_type = tmp->type;
   return 0;
 }
 

@@ -195,6 +195,11 @@ int psa_parse_function_call(Parser_t *parser, Data_buff_t *data_buff,
  * @return -1 1 true 2 false
  */
 int psa_is_bool_literal(sym_table_t *sym_table, unsigned int key);
-
+sym_t *find_or_create_speculative_function(Parser_t *parser, sym_table_t *sym_table, const char *identifier);
+bool parse_speculative_arguments(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,FILE *input_stream, sym_t *tmp);
+bool validate_speculative_arguments(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,FILE *input_stream, sym_t *tmp);
+int psa_speculative_function(Parser_t *parser, Data_buff_t *data_buff,
+                            sym_table_t *sym_table, FILE *input_stream,
+                            sym_type_t *ret_type);
 
 #endif // __PRECEDENCE_SA_H__

@@ -32,7 +32,7 @@ bool init_parser(Parser_t *parser, Data_buff_t *data_buff,
   if (!scope_enter(parser, false)) {
     return false;
   } // global scope, functions only
-
+  linked_list_init(&parser->sp_functions);
   if (!built_in_functions_init(sym_table)) {
     set_parser_return_code(parser, INTERNAL_ERR);
     return false;
@@ -373,6 +373,14 @@ bool parse_fun_def(Parser_t *parser, Data_buff_t *data_buff,
     if (!parse_fun_params(parser, data_buff, sym_table, input_stream, types,
                           &arg_count)) {
       return false;
+    }
+
+    sym_t *spec_func = find_speculative_function(parser, parser->current_token.data.string.data);
+    if (spec_func != NULL) {
+      if (!validate_speculative_match(parser, spec_func, types, arg_count)) {
+        return false; 
+      }
+      remove_speculative_function(parser, parser->current_token.data.string.data);
     }
 
     sym_set_arg(sym_table, key, arg_count, types);
@@ -1114,4 +1122,54 @@ bool parse_block(Parser_t *parser, Data_buff_t *data_buff,
   }
 
   return true;
+}
+
+bool validate_speculative_match(Parser_t *parser, sym_t *spec_func, sym_type_t *real_types, unsigned int real_count) {
+  if (spec_func->arg_count != real_count) {
+    set_parser_return_code(parser, FUN_ARG_ERR);
+    return false;
+  }
+
+  for (unsigned int i = 0; i < real_count; i++) {
+    if (spec_func->arg_type[i] != ANY && real_types[i] != ANY && 
+        spec_func->arg_type[i] != real_types[i]) {
+      set_parser_return_code(parser, TYPE_ERR);
+      return false;
+    }
+  }
+  return true;
+}
+
+void remove_speculative_function(Parser_t *parser, const char *identifier) {
+  linked_list_t *list = &parser->sp_functions;
+  linked_list_set_head_active(list);
+
+  for (int i = 0; i < list->size; i++) {
+    sym_t *tmp = linked_list_get_data(list);
+    if (tmp && tmp->identifier && strcmp(tmp->identifier, identifier) == 0) {
+      
+      free(tmp->identifier);
+      free(tmp->arg_type);
+      free(tmp);
+
+      linked_list_delete_active(list,0);
+      break;
+    }
+    linked_list_next(list);
+  }
+}
+
+sym_t *find_speculative_function(Parser_t *parser, const char *identifier) {
+  linked_list_t *list = &parser->sp_functions;
+  linked_list_set_head_active(list);
+  
+  for (int i = 0; i < list->size; i++) {
+    sym_t *tmp = linked_list_get_data(list);
+    if (tmp && tmp->identifier && strcmp(tmp->identifier, identifier) == 0) {
+      return tmp;
+    }
+    linked_list_next(list);
+  }
+
+  return NULL; 
 }

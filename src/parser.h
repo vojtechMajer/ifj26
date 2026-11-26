@@ -71,6 +71,7 @@ typedef struct {
   stack_t scope_stack;
   sym_type_t current_return_type;
   unsigned int next_scope_id;
+  linked_list_t sp_functions;
 } Parser_t;
 
 typedef struct {
@@ -439,4 +440,7 @@ bool parse_commands(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_t
  */
 bool parse_block(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_table, FILE* input_stream);
 
+void remove_speculative_function(Parser_t *parser, const char *identifier);
+bool validate_speculative_match(Parser_t *parser, sym_t *spec_func, sym_type_t *real_types, unsigned int real_count);
+sym_t *find_speculative_function(Parser_t *parser, const char *identifier);
 #endif // __PARSER_H__
