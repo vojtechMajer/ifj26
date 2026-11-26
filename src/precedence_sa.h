@@ -6,6 +6,7 @@
 #include "parser.h"
 #include <stdbool.h>
 #include <stdio.h>
+#include "ir.h"
 
 #define PSA_STACK_CAPACITY 512
 #define ADVANCE_TOKEN_PSA()                                                        \
@@ -56,8 +57,11 @@ typedef struct Stack_Item_t {
   Stack_Symbol_Kind_t symbol_type;
   union {
     Token_t token;        // token data for terminals PSA_TERMINAL 
-    sym_type_t expr_type; // expression type for non terminals E 
-                          // e.g. 3(INT) + 3(INT) -> E(INT)
+    struct {
+      sym_type_t expr_type; // expression type for non terminals E 
+                            // e.g. 3(INT) + 3(INT) -> E(INT)
+      Operand resulting_operand; // value of operand is stored here
+    }non_terminal;
   } data;
 } Stack_Item_t;
 
@@ -130,10 +134,11 @@ PT_Index_t psa_token_to_ptable_index(const Token_t *token, Parser_t* parser,
  * @param data_buff pointer to the data buffer
  * @param sym_table pointer to the sym table
  * @param type pointer to where the computed type should be stored, ignored if NULL
+ * @param result_operand return parametr holds final operand for expression
  * @param input_stream which input stream to use, should be stdin outside of tests
  * @return int -1 on syntax/semantic error, 0 on success
  */
-int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table, sym_type_t* type, FILE* input_stream);
+int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table, sym_type_t* type, Operand* result_operand, FILE* input_stream);
 
 /**
  * @brief Reduces handle on top of the stack and checks operand types
@@ -182,12 +187,13 @@ int psa_error_cleanup(Stack_t *stack, Token_t *curr_token);
  * @param parser parser
  * @param data_buff initialized data_buff(data_buff_init)
  * @param sym_table symbol table
+ * @param result_operand return parametr holds final operand for expression 
  * @param input_stream input stream
  * @param ret_type output parameter for the function's return type
  * @return int 0 on success, -1 on syntax or semantic error
  */
 int psa_parse_function_call(Parser_t *parser, Data_buff_t *data_buff,
-                            sym_table_t *sym_table, FILE *input_stream,
+                            sym_table_t *sym_table, Operand* result_operand, FILE *input_stream,
                             sym_type_t *ret_type);
 
 /**
@@ -199,5 +205,18 @@ int psa_parse_function_call(Parser_t *parser, Data_buff_t *data_buff,
  */
 int psa_is_bool_literal(sym_table_t *sym_table,
                         unsigned int key);
+
+/**
+ * @brief Variant of searching symbol in scope with scope id return copy of function in parser
+ * 
+ * @param parser 
+ * @param sym_table 
+ * @param identifier 
+ * @param scope_id also returns id of scope
+ * @return unsigned int 
+ */
+unsigned int find_sym_in_scope_i(Parser_t *parser, sym_table_t *sym_table,
+                               char *identifier, unsigned int *scope_id);
+
 
 #endif // __PRECEDENCE_SA_H__

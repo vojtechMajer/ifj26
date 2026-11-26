@@ -6,6 +6,8 @@
  */
 
 #include "precedence_sa.h"
+#include <limits.h>
+#include <string.h>
 
 // The contents of this variable were filled using AI, consult the bottom of the
 // file for details
@@ -220,6 +222,7 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
 
   // type of non-terminal E e.g. 4 + 4 -> E(INT) + E(INT) -> E(INT)
   sym_type_t result_type = FAILED;
+  Operand result_operand = opr_none();
 
   if (reduction_size == 1) {
     // Pravidlo: E -> id | int | double | string | () | bool
@@ -230,20 +233,23 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
     switch (operand_sym->data.token.type) {
     case INTEGER_TOKEN:
       result_type = INT;
+      result_operand = opr_int(operand_sym->data.token.data.integer);
       break;
 
     case DOUBLE_TOKEN:
       result_type = DOUBLE;
+      result_operand = opr_float(operand_sym->data.token.data.real);
       break;
 
     case UNIT_TOKEN:
       result_type = UNIT;
+      result_operand = opr_nil();
       break;
 
     case STRING_TOKEN:
       result_type = STRING;
-      token_free(operand_sym->data.token);
-      break;
+      result_operand = opr_str(operand_sym->data.token.data.string.data);
+    break;
 
     case IDENTIFIER_TOKEN: {
       char *id_name = operand_sym->data.token.data.string.data;
@@ -251,8 +257,10 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
         return -1;
 
       unsigned int key_bool = sym_lookup(sym_table, id_name);
-      if (psa_is_bool_literal(sym_table, key_bool) >= 1) {
+      int bool_lit;
+      if ((bool_lit = psa_is_bool_literal(sym_table, key_bool)) >= 1) {
         result_type = BOOL;
+        result_operand = opr_bool(bool_lit == 1);
         token_free(operand_sym->data.token);
         operand_sym->data.token.data.string.data = NULL;
         operand_sym->data.token.type = INVALID_TOKEN;
@@ -280,8 +288,10 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
         return -1;
       }
 
-      token_free(operand_sym->data.token);
-      break;
+      // TODO: redundant calls
+      unsigned int var_scope;
+      find_sym_in_scope_i(parser, sym_table, id_name, &var_scope);
+      result_operand = opr_var(operand_sym->data.token.data.string.data, var_scope);
     }
 
     default:
@@ -299,7 +309,9 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
       return -1;
     }
 
-    sym_type_t operand_type = operand_sym->data.expr_type;
+    sym_type_t operand_type = operand_sym->data.non_terminal.expr_type;
+    Operand op_a = operand_sym->data.non_terminal.resulting_operand;
+
     if (operation_sym->data.token.type == MINUS_TOKEN) {
       // Operand is numeric
       if (!psa_is_numeric_type(operand_type)) {
@@ -307,6 +319,10 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
         return -1;
       }
       result_type = operand_type;
+      result_operand = opr_temp(ir_temp_new());
+      Operand zero = (operand_type == DOUBLE) ? opr_float(0.0) : opr_int(0);
+      ir_emit(parser->current_func, I_SUB, result_operand, zero, op_a);
+      // psa_operand_free(&op_a); TODO:
     } else if (operation_sym->data.token.type == NOT_TOKEN) {
       // Operand is BOOL or ANY
       if (operand_type != BOOL && operand_type != ANY) {
@@ -314,6 +330,9 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
         return -1;
       }
       result_type = BOOL;
+      result_operand = opr_temp(ir_temp_new());
+      ir_emit(parser->current_func, I_NOT, result_operand, op_a, opr_none());
+      // psa_operand_free(&op_a); // TODO: free temporary operand
     } else {
       return -1;
     }
@@ -332,7 +351,9 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
         third_sym->symbol_type == PSA_TERMINAL &&
         third_sym->data.token.type == CLOSING_BRACE_TOKEN) {
       // Rule: E -> ( E )
-      result_type = second_sym->data.expr_type;
+      result_type = second_sym->data.non_terminal.expr_type;
+      result_operand = second_sym->data.non_terminal.resulting_operand;
+
     } else if (first_sym->symbol_type == PSA_NON_TERMINAL &&
                second_sym->symbol_type == PSA_TERMINAL &&
                third_sym->symbol_type == PSA_NON_TERMINAL) {
@@ -342,13 +363,103 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
       if (op_index < PT_AND || op_index > PT_NEQ || op_index == PT_UNARY_NOT)
         return -1;
 
-      result_type = psa_eval_expression_type(second_sym->data.token.type,
-                                             first_sym->data.expr_type,
-                                             third_sym->data.expr_type);
+      sym_type_t left_type = first_sym->data.non_terminal.expr_type;
+      sym_type_t right_type = third_sym->data.non_terminal.expr_type;
+      Token_Type_t operand_token = second_sym->data.token.type;
+
+      result_type = psa_eval_expression_type( operand_token, left_type, right_type);
       if (result_type == FAILED) {
         *code = TYPE_ERR;
         return -1;
       }
+
+      Operand operand_a = first_sym->data.non_terminal.resulting_operand;
+      Operand operand_b = third_sym->data.non_terminal.resulting_operand;
+
+      // convert from INT to DOUBLE or otherway around
+      if (left_type == INT && right_type == DOUBLE) {
+        Operand conv = opr_temp(ir_temp_new());
+        ir_emit(parser->current_func, I_INT2FLOAT, conv, operand_a, opr_none());
+        // psa_operand_free(&operand_a);
+        operand_a = conv;
+      } else if (left_type == DOUBLE && right_type == INT) {
+        Operand conv = opr_temp(ir_temp_new());
+        ir_emit(parser->current_func, I_INT2FLOAT, conv, operand_b, opr_none());
+        // psa_operand_free(&operand_b);
+        operand_b = conv;
+      }
+
+      result_operand = opr_temp(ir_temp_new());
+
+      switch (operand_token) {
+      case PLUS_TOKEN:
+        ir_emit(parser->current_func,
+                (result_type == STRING) ? I_CONCAT : I_ADD,
+                result_operand, operand_a, operand_b);
+        break;
+      case MINUS_TOKEN:
+        ir_emit(parser->current_func, I_SUB, result_operand, operand_a, operand_b);
+        break;
+      case MULTIPLICATION_TOKEN:
+        ir_emit(parser->current_func, I_MUL, result_operand, operand_a, operand_b);
+        break;
+      case DIVISION_TOKEN:
+        ir_emit(parser->current_func,
+                (result_type == INT) ? I_IDIV : I_DIV,
+                result_operand, operand_a, operand_b);
+        break;
+      case LESS_THAN_TOKEN:
+        ir_emit(parser->current_func, I_LT, result_operand, operand_a, operand_b);
+        break;
+      case MORE_THAN_TOKEN:
+        ir_emit(parser->current_func, I_GT, result_operand, operand_a, operand_b);
+        break;
+      case LESS_THAN_EQUALS_TOKEN:
+        ir_emit(parser->current_func, I_LE, result_operand, operand_a, operand_b);
+        break;
+      case MORE_THAN_EQUALS_TOKEN:
+        ir_emit(parser->current_func, I_GE, result_operand, operand_a, operand_b);
+        break;
+      case EQUALS_TOKEN:
+        ir_emit(parser->current_func, I_EQ, result_operand, operand_a, operand_b);
+        break;
+      case NOT_EQUALS_TOKEN:
+        ir_emit(parser->current_func, I_NE, result_operand, operand_a, operand_b);
+        break;
+      case AND_TOKEN: {
+        int false_lbl = ir_label_new();
+        int end_lbl = ir_label_new();
+        ir_emit(parser->current_func, I_JUMPIFFALSE, opr_label(false_lbl), operand_a, opr_none());
+        ir_emit(parser->current_func, I_JUMPIFFALSE, opr_label(false_lbl), operand_b, opr_none());
+        ir_emit(parser->current_func, I_MOVE, result_operand, opr_bool(true), opr_none());
+        ir_emit(parser->current_func, I_JUMP, opr_label(end_lbl), opr_none(), opr_none());
+        ir_emit(parser->current_func, I_LABEL, opr_label(false_lbl), opr_none(), opr_none());
+        ir_emit(parser->current_func, I_MOVE, result_operand, opr_bool(false), opr_none());
+        ir_emit(parser->current_func, I_LABEL, opr_label(end_lbl), opr_none(), opr_none());
+        break;
+      }
+      case OR_TOKEN: {
+        int check_b_lbl = ir_label_new();
+        int false_lbl = ir_label_new();
+        int end_lbl = ir_label_new();
+        ir_emit(parser->current_func, I_JUMPIFFALSE, opr_label(check_b_lbl), operand_a, opr_none());
+        ir_emit(parser->current_func, I_MOVE, result_operand, opr_bool(true), opr_none());
+        ir_emit(parser->current_func, I_JUMP, opr_label(end_lbl), opr_none(), opr_none());
+        ir_emit(parser->current_func, I_LABEL, opr_label(check_b_lbl), opr_none(), opr_none());
+        ir_emit(parser->current_func, I_JUMPIFFALSE, opr_label(false_lbl), operand_b, opr_none());
+        ir_emit(parser->current_func, I_MOVE, result_operand, opr_bool(true), opr_none());
+        ir_emit(parser->current_func, I_JUMP, opr_label(end_lbl), opr_none(), opr_none());
+        ir_emit(parser->current_func, I_LABEL, opr_label(false_lbl), opr_none(), opr_none());
+        ir_emit(parser->current_func, I_MOVE, result_operand, opr_bool(false), opr_none());
+        ir_emit(parser->current_func, I_LABEL, opr_label(end_lbl), opr_none(), opr_none());
+        break;
+      }
+      default:
+        // psa_operand_free(&op_a); // TODO:
+        // psa_operand_free(&op_b); // TODO:
+        return -1;
+      }
+
     } else {
       return -1;
     }
@@ -357,10 +468,12 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
   }
 
   stack->top = expression_start_index;
-  return psa_stack_push(stack,
-                        (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
-                                       .data.expr_type = result_type},
-                        code);
+  return psa_stack_push(
+      stack,
+      (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
+                     .data.non_terminal.expr_type = result_type,
+                    .data.non_terminal.resulting_operand = result_operand},
+      code);
 }
 
 PT_Index_t psa_token_to_ptable_index(const Token_t *token, Parser_t *parser,
@@ -409,6 +522,7 @@ PT_Index_t psa_token_to_ptable_index(const Token_t *token, Parser_t *parser,
       return PT_DOLLAR; // end of expression
     }
     return PT_OPERAND;
+    break;
   }
 
   case INTEGER_TOKEN:
@@ -421,9 +535,9 @@ PT_Index_t psa_token_to_ptable_index(const Token_t *token, Parser_t *parser,
     return PT_DOLLAR;
   }
 }
-
 int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,
-        sym_type_t *type, FILE *input_stream) {
+        sym_type_t *type, Operand *result_operand, FILE *input_stream) {
+
   if (parser == NULL || data_buff == NULL || sym_table == NULL) {
     return -1;
   }
@@ -504,14 +618,16 @@ int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,
 
           sym_type_t func_ret_type = UNSET;
           if (psa_parse_function_call(parser, data_buff, sym_table,
-                                      input_stream, &func_ret_type) == -1) {
+                                      result_operand, input_stream,
+                                      &func_ret_type) == -1) {
             return psa_error_cleanup(&stack, &parser->current_token);
           }
 
-          if (psa_stack_push(&stack,
-                             (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
-                                            .data.expr_type = func_ret_type},
-                             &parser->return_code) == -1) {
+          if (psa_stack_push(
+                  &stack,
+                  (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
+                                 .data.non_terminal.expr_type = func_ret_type},
+                  &parser->return_code) == -1) {
             return psa_error_cleanup(&stack, &parser->current_token);
           }
           break;
@@ -543,7 +659,7 @@ int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,
     case PTE_SUCCESS:
       if (stack.top == 2 && stack.data[1].symbol_type == PSA_NON_TERMINAL) {
         if (type != NULL)
-          *type = stack.data[1].data.expr_type;
+          *type = stack.data[1].data.non_terminal.expr_type;
         psa_stack_free(&stack);
         return 0;
       }
@@ -557,8 +673,8 @@ int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,
 }
 
 int psa_parse_function_call(Parser_t *parser, Data_buff_t *data_buff,
-                            sym_table_t *sym_table, FILE *input_stream,
-                            sym_type_t *ret_type) {
+                            sym_table_t *sym_table, Operand *result_operand,
+                            FILE *input_stream, sym_type_t *ret_type) {
   char *func_identificator = parser->current_token.data.string.data;
   if (func_identificator == NULL) {
     return -1;
@@ -679,6 +795,26 @@ int psa_is_bool_literal(sym_table_t *sym_table, unsigned int key) {
 
   return -1;
 }
+
+
+unsigned int find_sym_in_scope_i(Parser_t *parser, sym_table_t *sym_table,
+                               char *identifier, unsigned int *scope_id) {
+  unsigned int key;
+  for (int i = parser->scope_stack.top; i >= 0; i--) {
+    Scope_t *scope = stack_access(&parser->scope_stack, i);
+    for (int j = 0; j < scope->count; j++) {
+      key = scope->keys[j];
+      if (sym_cmp_identifier(sym_table, key, identifier)) {
+        if (scope_id != NULL) {
+          *scope_id = scope->id;
+        }
+        return key;
+      }
+    }
+  }
+  return UINT_MAX;
+}
+
 
 /**
  * @brief AI usage notice: The contents of precedence_table were filled using AI

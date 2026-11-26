@@ -197,7 +197,8 @@ static int run_psa_tokens(Test_Env_t *env, const Token_t *tokens, int count,
   env->parser.return_code = SUCCESS;
   env->parser.current_token = get_token(stdin, &buf, NL_OPTIONAL);
   env->parser.next_token.type = -1;
-  int res = psa(&env->parser, &buf, env->tab, NULL, stdin);
+  Operand res_operand;
+  int res = psa(&env->parser, &buf, env->tab, NULL,&res_operand, stdin);
   if (out_end_token != NULL) {
     *out_end_token = env->parser.current_token;
   }
@@ -221,7 +222,7 @@ TEST test_unit_stack_init_and_push(void) {
   for (int i = 1; i < PSA_STACK_CAPACITY; i++) {
     int rc = psa_stack_push(
       &stack, (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
-                             .data.expr_type = INT}, &code);
+                             .data.non_terminal.expr_type = INT}, &code);
     ASSERT_EQ(0, rc);
   }
   ASSERT_EQ(PSA_STACK_CAPACITY, stack.top);
@@ -229,7 +230,7 @@ TEST test_unit_stack_init_and_push(void) {
   /* Push nad kapacitu musí selhat a nezměnit stack.top */
   int overflow_rc = psa_stack_push(
     &stack, (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
-                           .data.expr_type = INT}, &code);
+                           .data.non_terminal.expr_type = INT}, &code);
   ASSERT_EQ(-1, overflow_rc);
   ASSERT_EQ(PSA_STACK_CAPACITY, stack.top);
 
@@ -251,7 +252,7 @@ TEST test_unit_stack_top_and_free(void) {
   /* Přeskočení PSA_HANDLE_START a PSA_NON_TERMINAL */
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_HANDLE_START}, &code);
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
-                                        .data.expr_type = INT}, &code);
+                                        .data.non_terminal.expr_type = INT}, &code);
   ASSERT_EQ(0, psa_stack_top(&stack));
 
   /* Terminál na indexu 3 nad nímž leží < a E */
@@ -259,7 +260,7 @@ TEST test_unit_stack_top_and_free(void) {
                                         .data.token = {.type = PLUS_TOKEN}}, &code);
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_HANDLE_START}, &code);
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
-                                        .data.expr_type = DOUBLE}, &code);
+                                        .data.non_terminal.expr_type = DOUBLE}, &code);
   ASSERT_EQ(3, psa_stack_top(&stack));
 
   /* Uvolnění zásobníku */
@@ -290,13 +291,13 @@ TEST test_unit_insert_handle_start(void) {
   /* Vložení '<' za terminál, když nad ním leží neterminál E: $ E -> $ < E */
   psa_stack_init(&stack, &code);
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
-                                        .data.expr_type = INT}, &code);
+                                        .data.non_terminal.expr_type = INT}, &code);
   ASSERT_EQ(0, psa_insert_handle_start(&stack, 0, &code));
   ASSERT_EQ(3, stack.top);
   ASSERT_EQ(PSA_DOLLAR, stack.data[0].symbol_type);
   ASSERT_EQ(PSA_HANDLE_START, stack.data[1].symbol_type);
   ASSERT_EQ(PSA_NON_TERMINAL, stack.data[2].symbol_type);
-  ASSERT_EQ(INT, stack.data[2].data.expr_type);
+  ASSERT_EQ(INT, stack.data[2].data.non_terminal.expr_type);
 
   /* Hraniční kapacita: zbývá 1 volné místo a nad terminálem leží E */
   psa_stack_init(&stack, &code);
@@ -307,13 +308,13 @@ TEST test_unit_insert_handle_start(void) {
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_TERMINAL,
                                         .data.token = {.type = PLUS_TOKEN}}, &code);
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
-                                        .data.expr_type = DOUBLE}, &code);
+                                        .data.non_terminal.expr_type = DOUBLE}, &code);
   ASSERT_EQ(PSA_STACK_CAPACITY - 1, stack.top);
 
   ASSERT_EQ(0, psa_insert_handle_start(&stack, term_idx, &code));
   ASSERT_EQ(PSA_STACK_CAPACITY, stack.top);
   ASSERT_EQ(PSA_HANDLE_START, stack.data[term_idx + 1].symbol_type);
-  ASSERT_EQ(DOUBLE, stack.data[term_idx + 2].data.expr_type);
+  ASSERT_EQ(DOUBLE, stack.data[term_idx + 2].data.non_terminal.expr_type);
 
   /* Při zcela plném zásobníku musí selhat */
   ASSERT_EQ(-1, psa_insert_handle_start(&stack, term_idx, &code));
@@ -474,7 +475,7 @@ TEST test_unit_reduce_rules_and_errors(void) {
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_HANDLE_START}, &code);
   for (int i = 0; i < 4; i++) {
     psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
-                                          .data.expr_type = INT}, &code);
+                                          .data.non_terminal.expr_type = INT}, &code);
   }
   ASSERT_EQ(-1, psa_reduce(&stack, tab, &code, parser));
 
@@ -486,7 +487,7 @@ TEST test_unit_reduce_rules_and_errors(void) {
   ASSERT_EQ(0, psa_reduce(&stack, tab, &code, parser));
   ASSERT_EQ(2, stack.top);
   ASSERT_EQ(PSA_NON_TERMINAL, stack.data[1].symbol_type);
-  ASSERT_EQ(UNIT, stack.data[1].data.expr_type);
+  ASSERT_EQ(UNIT, stack.data[1].data.non_terminal.expr_type);
 
   /* 5. rhs_len == 1: neplatné případy (NULL id, nedeklarované id, funkce bez (), neinicializované id) */
   psa_stack_init(&stack, &code);
@@ -527,18 +528,18 @@ TEST test_unit_reduce_rules_and_errors(void) {
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_TERMINAL,
                                         .data.token = {.type = PLUS_TOKEN}}, &code);
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
-                                        .data.expr_type = INT}, &code);
+                                        .data.non_terminal.expr_type = INT}, &code);
   ASSERT_EQ(-1, psa_reduce(&stack, tab, &code, parser));
 
   /* 7. rhs_len == 3: neplatná kombinace symbolů (E E E) */
   psa_stack_init(&stack, &code);
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_HANDLE_START}, &code);
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
-                                        .data.expr_type = INT}, &code);
+                                        .data.non_terminal.expr_type = INT}, &code);
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
-                                        .data.expr_type = INT}, &code);
+                                        .data.non_terminal.expr_type = INT}, &code);
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
-                                        .data.expr_type = INT}, &code);
+                                        .data.non_terminal.expr_type = INT}, &code);
   ASSERT_EQ(-1, psa_reduce(&stack, tab, &code, parser));
 
   destroy_test_env(env);
@@ -557,10 +558,11 @@ TEST test_edge_null_and_lexer_errors(void) {
   parser.current_token = make_int(1);
   parser.next_token.type = -1;
 
+  Operand res_operand;
   /* NULL ukazatele */
-  ASSERT_EQ(-1, psa(NULL, &buf, env->tab, NULL, stdin));
-  ASSERT_EQ(-1, psa(&parser, NULL, env->tab, NULL, stdin));
-  ASSERT_EQ(-1, psa(&parser, &buf, NULL, NULL, stdin));
+  ASSERT_EQ(-1, psa(NULL, &buf, env->tab, NULL, &res_operand, stdin));
+  ASSERT_EQ(-1, psa(&parser, NULL, env->tab, NULL, &res_operand, stdin));
+  ASSERT_EQ(-1, psa(&parser, &buf, NULL, NULL, &res_operand, stdin));
 
   /* INVALID_TOKEN a MEMORY_ERROR na začátku i uprostřed výrazu */
   Token_t t_inv_start[] = {{.type = INVALID_TOKEN}};
@@ -808,7 +810,7 @@ TEST test_edge_bool_literals_and_spec_fixes(void) {
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_TERMINAL,
                                         .data.token = make_id("true")}, &code);
   ASSERT_EQ(0, psa_reduce(&stack, tab, &code, parser));
-  ASSERT_EQ(BOOL, stack.data[1].data.expr_type);
+  ASSERT_EQ(BOOL, stack.data[1].data.non_terminal.expr_type);
 
   /* 3. Samostatné literály true a false i jejich kombinace ve výrazech */
   Token_t t_bool_expr[] = {

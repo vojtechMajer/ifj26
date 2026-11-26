@@ -738,8 +738,9 @@ bool parse_id_command_rest(Parser_t *parser, Data_buff_t *data_buff,
     }
 
     sym_type_t return_type;
-    if (!psa_parse_function_call(parser, data_buff, sym_table, input_stream,
-                                 &return_type)) {
+    Operand result;
+    if (!psa_parse_function_call(parser, data_buff, sym_table, &result,
+                                 input_stream, &return_type)) {
       return false;
     }
 
@@ -1056,13 +1057,16 @@ bool is_token_expression_compatible(Parser_t *parser) {
 bool parse_expression(Parser_t *parser, Data_buff_t *data_buff,
                       sym_table_t *sym_table, sym_type_t *type,
                       FILE *input_stream) {
+  Operand result_operand; // TODO: tady máš výsledek
   if (parser->current_token.type == IDENTIFIER_TOKEN) { // ternary if expression
+
     if (sym_lookup(sym_table, parser->current_token.data.string.data) ==
         parser->keyword_ids[IF_IDX]) {
       sym_type_t if_type, then_type, else_type;
 
       ADVANCE_TOKEN();
-      if (psa(parser, data_buff, sym_table, &if_type, input_stream) == -1) {
+      if (psa(parser, data_buff, sym_table, &if_type, &result_operand,
+              input_stream) == -1) {
         return false;
       }
       if (if_type != BOOL) {
@@ -1079,7 +1083,8 @@ bool parse_expression(Parser_t *parser, Data_buff_t *data_buff,
       }
       ADVANCE_TOKEN();
 
-      if (psa(parser, data_buff, sym_table, &then_type, input_stream) == -1) {
+      if (psa(parser, data_buff, sym_table, &then_type, &result_operand,
+              input_stream) == -1) {
         return false;
       }
 
@@ -1092,7 +1097,8 @@ bool parse_expression(Parser_t *parser, Data_buff_t *data_buff,
       }
       ADVANCE_TOKEN();
 
-      if (psa(parser, data_buff, sym_table, &else_type, input_stream) == -1) {
+      if (psa(parser, data_buff, sym_table, &else_type, &result_operand,
+              input_stream) == -1) {
         return false;
       }
       if (then_type != else_type) {
@@ -1105,7 +1111,7 @@ bool parse_expression(Parser_t *parser, Data_buff_t *data_buff,
       return true;
     }
   }
-  if (psa(parser, data_buff, sym_table, type, input_stream) ==
+  if (psa(parser, data_buff, sym_table, type, &result_operand, input_stream) ==
       -1) { // normal expression
     return false;
   }
