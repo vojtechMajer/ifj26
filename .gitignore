@@ -6,3 +6,4 @@
 ifj
 /documentation/*
 !/documentation/*.tex
+/tests_scala/ifj26code

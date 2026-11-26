@@ -4,9 +4,11 @@
 #include "scanner.h"
 #include "symtable.h"
 #include "helpful_structures.h"
+#include "ir.h"
 #include <stdbool.h>
 
 #define KEYWORD_COUNT 28
+#define MAX_FUN_NAME_LENGTH 200
 
 /**
  * @brief Macro for calling the advance token function while handling failure,
@@ -71,6 +73,8 @@ typedef struct {
   stack_t scope_stack;
   sym_type_t current_return_type;
   unsigned int next_scope_id;
+  IrProgram *program;
+  IrFunc *current_func;
 } Parser_t;
 
 typedef struct {
@@ -133,7 +137,7 @@ bool add_sym_to_scope(Parser_t *parser, sym_table_t* sym_table, const char* iden
  * @param parser pointer to the parser
  * @param sym_table pointer to the sym table
  * @param identifier the symbol in question
- * @returns key of the symbol
+ * @returns key of the symbol, UINT_MAX if not found
  */
 unsigned int find_sym_in_scope(Parser_t *parser, sym_table_t* sym_table, char* identifier);
 
@@ -386,13 +390,14 @@ bool parse_branching(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_
 bool is_token_expression_compatible(Parser_t* parser);
 
 /**
- * @brief Parses an expression by calling predictive syntactic analysis, corresponds to the rule hodnota -> if_hodnota | psa_hodnota
+ * @brief Parses an expression by calling precedence syntactic analysis, corresponds to the rule hodnota -> if_hodnota | psa_hodnota
  * 
  * @param parser pointer to the parser structure to use for processing
  * @param data_buff pointer to the data buffer
  * @param sym_table pointer to the sym table
  * @param type pointer to where the computed type should be stored, ignored if NULL
  * @param input_stream which input stream to use, should be stdin outside of tests
+ * @returns true on success, false on failure
  */
 bool parse_expression(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table, sym_type_t* type, FILE* input_stream);
 

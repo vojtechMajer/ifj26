@@ -31,19 +31,23 @@ test_scanner: $(BIN)
 	$(CC) -g -Wall -Werror -pedantic tests/scanner_tests.c src/scanner.o  src/fsm.o -o ./tests/scanner_tests
 	./tests/scanner_tests -v 3 | ./tests/greenest
 	rm ./tests/scanner_tests
-	$(CC) -g -std=c11 -Wall -Wextra -Werror -Wpedantic -Isrc src/ir.c src/codegen.c tests/test_codegen.c -o ./tests/test_codegen
-	./tests/test_codegen
-	rm ./tests/test_codegen
+	
 
 test_parser: $(BIN)
 	$(CC) -g -std=c11 -Wall -Werror -Wpedantic -MMD -MP -c tests/parser_tests.c -o tests/parser_tests.o
-	$(CC) src/fsm.o src/parser.o src/scanner.o src/symtable.o tests/parser_tests.o ./src/precedence_sa.o ./src/helpful_structures.o  -g -std=c11 -Wall -Werror -Wpedantic -MMD -MP -o tests/parser_test
+	$(CC) src/fsm.o src/parser.o src/scanner.o src/symtable.o tests/parser_tests.o ./src/precedence_sa.o ./src/helpful_structures.o ./src/ir.o ./src/codegen.o  -g -std=c11 -Wall -Werror -Wpedantic -MMD -MP -o tests/parser_test
 	./tests/parser_test -v 3 | ./tests/greenest
 	rm ./tests/parser_test
 
-	$(CC) -std=c11 -Wall -Wextra -pedantic tests/psa_tests.c ./src/precedence_sa.o ./src/parser.o ./src/symtable.o ./src/helpful_structures.o -o ./tests/test_psa
+	$(CC) -std=c11 -Wall -Wextra -pedantic tests/psa_tests.c ./src/precedence_sa.o ./src/parser.o ./src/symtable.o ./src/helpful_structures.o ./src/ir.o ./src/codegen.o -o ./tests/test_psa
 	./tests/test_psa -v 3 | ./tests/greenest
 	rm ./tests/test_psa
+
+test_codegen: $(BIN)
+	$(CC) -g -std=c11 -Wall -Wextra -Werror -Wpedantic -Isrc src/ir.c src/codegen.c tests/test_codegen.c -o ./tests/test_codegen
+	./tests/test_codegen | ./tests/greenest
+	rm ./tests/test_codegen
+
 clean:
 	rm -f $(OBJS) $(BIN) $(DEPS)
 

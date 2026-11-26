@@ -205,6 +205,10 @@ static bool context_init_parser(Test_Context_t* ctx) {
     if (!init_parser(&ctx->parser, &ctx->buff, ctx->sym_table, ctx->input_stream)) {
         return false;
     }
+    ctx->parser.current_func = ir_func_new("test");
+    if (ctx->parser.current_func == NULL) {
+        return false;
+    }
     if (ctx->declare_variables) {
         return declare_test_variables(&ctx->parser, ctx->sym_table);
     }
