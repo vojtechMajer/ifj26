@@ -6,6 +6,7 @@
 #include <limits.h>
 #include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "greatest.h"
 
@@ -70,73 +71,135 @@ static Token_t make_double(double val) {
   return tok;
 }
 
-static sym_table_t *create_test_symtable(void) {
-  sym_table_t *tab = sym_table_init(101);
-  if (tab == NULL)
-    return NULL;
+typedef struct {
+  sym_table_t *tab;
+  Parser_t parser;
+} Test_Env_t;
 
-  if (!built_in_functions_init(tab)) {
-    sym_table_free(tab);
+static void init_test_parser_keywords(Parser_t *parser, sym_table_t *tab) {
+  parser->keyword_ids[DEF_IDX] = sym_lookup(tab, "def");
+  parser->keyword_ids[DO_IDX] = sym_lookup(tab, "do");
+  parser->keyword_ids[DOUBLE_IDX] = sym_lookup(tab, "Double");
+  parser->keyword_ids[ELSE_IDX] = sym_lookup(tab, "else");
+  parser->keyword_ids[IF_IDX] = sym_lookup(tab, "if");
+  parser->keyword_ids[IMPORT_IDX] = sym_lookup(tab, "import");
+  parser->keyword_ids[INT_IDX] = sym_lookup(tab, "Int");
+  parser->keyword_ids[RETURN_IDX] = sym_lookup(tab, "return");
+  parser->keyword_ids[STRING_IDX] = sym_lookup(tab, "String");
+  parser->keyword_ids[THEN_IDX] = sym_lookup(tab, "then");
+  parser->keyword_ids[UNIT_IDX] = sym_lookup(tab, "Unit");
+  parser->keyword_ids[VAL_IDX] = sym_lookup(tab, "val");
+  parser->keyword_ids[VAR_IDX] = sym_lookup(tab, "var");
+  parser->keyword_ids[WHILE_IDX] = sym_lookup(tab, "while");
+  parser->keyword_ids[BOOL_IDX] = sym_lookup(tab, "Boolean");
+  parser->keyword_ids[CASE_IDX] = sym_lookup(tab, "case");
+  parser->keyword_ids[CLASS_IDX] = sym_lookup(tab, "class");
+  parser->keyword_ids[EXTENSION_IDX] = sym_lookup(tab, "extension");
+  parser->keyword_ids[FOR_IDX] = sym_lookup(tab, "for");
+  parser->keyword_ids[LIST_IDX] = sym_lookup(tab, "List");
+  parser->keyword_ids[MATCH_IDX] = sym_lookup(tab, "match");
+  parser->keyword_ids[TYPE_IDX] = sym_lookup(tab, "type");
+  parser->keyword_ids[TRUE_IDX] = sym_lookup(tab, "true");
+  parser->keyword_ids[FALSE_IDX] = sym_lookup(tab, "false");
+  parser->keyword_ids[TO_IDX] = sym_lookup(tab, "to");
+  parser->keyword_ids[UNTIL_IDX] = sym_lookup(tab, "until");
+  parser->keyword_ids[BY_IDX] = sym_lookup(tab, "by");
+  parser->keyword_ids[MAIN_IDX] = sym_insert(tab, "@main");
+  sym_set_type_t(tab, parser->keyword_ids[MAIN_IDX], KEYWORD);
+}
+
+static void add_scoped_var(Test_Env_t *env, const char *name, sym_type_t type,
+                           char initialized) {
+  add_sym_to_scope(&env->parser, env->tab, name);
+  unsigned int k = find_sym_in_scope(&env->parser, env->tab, (char *)name);
+  sym_set_type_t(env->tab, k, type);
+  sym_set_initilized(env->tab, k, initialized);
+}
+
+static void destroy_test_env(Test_Env_t *env) {
+  if (env == NULL) {
+    return;
+  }
+  while (!is_stack_empty(&env->parser.scope_stack)) {
+    scope_leave(&env->parser, env->tab);
+  }
+  if (env->tab != NULL) {
+    sym_table_free(env->tab);
+  }
+  free(env);
+}
+
+static Test_Env_t *create_test_env(void) {
+  Test_Env_t *env = calloc(1, sizeof(Test_Env_t));
+  if (env == NULL) {
     return NULL;
   }
 
-  unsigned int k;
+  env->tab = sym_table_init(101);
+  if (env->tab == NULL) {
+    free(env);
+    return NULL;
+  }
 
-  /* Inicializované proměnné různých typů */
-  k = sym_insert(tab, "a");
-  sym_set_type_t(tab, k, INT);
-  sym_set_initilized(tab, k, 1);
+  /* Built-in funkce jsou pouze v sym_table (mimo scope_stack -> sym_lookup) */
+  if (!built_in_functions_init(env->tab)) {
+    sym_table_free(env->tab);
+    free(env);
+    return NULL;
+  }
 
-  k = sym_insert(tab, "b");
-  sym_set_type_t(tab, k, DOUBLE);
-  sym_set_initilized(tab, k, 1);
+  init_test_parser_keywords(&env->parser, env->tab);
+  init_stack(&env->parser.scope_stack);
+  env->parser.current_token.type = -1;
+  env->parser.current_token.first_on_line = false;
+  env->parser.next_token.type = -1;
 
-  k = sym_insert(tab, "c");
-  sym_set_type_t(tab, k, BOOL);
-  sym_set_initilized(tab, k, 1);
-
-  k = sym_insert(tab, "d");
-  sym_set_type_t(tab, k, BOOL);
-  sym_set_initilized(tab, k, 1);
-
-  k = sym_insert(tab, "str");
-  sym_set_type_t(tab, k, STRING);
-  sym_set_initilized(tab, k, 1);
-
-  k = sym_insert(tab, "dyn");
-  sym_set_type_t(tab, k, ANY);
-  sym_set_initilized(tab, k, 1);
-
-  k = sym_insert(tab, "u");
-  sym_set_type_t(tab, k, UNIT);
-  sym_set_initilized(tab, k, 1);
-
-  /* Neinicializovaná proměnná */
-  k = sym_insert(tab, "uninit_x");
-  sym_set_type_t(tab, k, INT);
-  sym_set_initilized(tab, k, 0);
+  /* 1. Globální scope (úroveň 0): uživatelské funkce */
+  if (!scope_enter(&env->parser, false)) {
+    destroy_test_env(env);
+    return NULL;
+  }
 
   /* Uživatelská funkce: def compute(x: Int, y: Double): Double */
-  k = sym_insert(tab, "compute");
-  sym_set_type_t(tab, k, DOUBLE);
+  add_sym_to_scope(&env->parser, env->tab, "compute");
+  unsigned int k = find_sym_in_scope(&env->parser, env->tab, "compute");
+  sym_set_type_t(env->tab, k, DOUBLE);
   sym_type_t compute_args[2] = {INT, DOUBLE};
-  sym_set_arg(tab, k, 2, compute_args);
-  sym_set_constant(tab, k, 1);
-  sym_set_initilized(tab, k, 1);
+  sym_set_arg(env->tab, k, 2, compute_args);
+  sym_set_constant(env->tab, k, 1);
+  sym_set_initilized(env->tab, k, 1);
 
-  return tab;
+  /* 2. Lokální scope funkce (úroveň 1): testovací proměnné */
+  if (!scope_enter(&env->parser, false)) {
+    destroy_test_env(env);
+    return NULL;
+  }
+
+  /* Inicializované proměnné různých typů */
+  add_scoped_var(env, "a", INT, 1);
+  add_scoped_var(env, "b", DOUBLE, 1);
+  add_scoped_var(env, "c", BOOL, 1);
+  add_scoped_var(env, "d", BOOL, 1);
+  add_scoped_var(env, "str", STRING, 1);
+  add_scoped_var(env, "dyn", ANY, 1);
+  add_scoped_var(env, "u", UNIT, 1);
+
+  /* Neinicializovaná proměnná */
+  add_scoped_var(env, "uninit_x", INT, 0);
+
+  return env;
 }
 
-static int run_psa_tokens(sym_table_t *tab, const Token_t *tokens, int count,
+static int run_psa_tokens(Test_Env_t *env, const Token_t *tokens, int count,
                           Token_t *out_end_token) {
   Data_buff_t buf = {0};
-  Parser_t parser = {0};
   setup_mock_stream(tokens, count);
-  parser.current_token = get_token(stdin, &buf, NL_OPTIONAL);
-  parser.next_token.type = -1;
-  int res = psa(&parser, &buf, tab, NULL, stdin);
+  env->parser.return_code = SUCCESS;
+  env->parser.current_token = get_token(stdin, &buf, NL_OPTIONAL);
+  env->parser.next_token.type = -1;
+  int res = psa(&env->parser, &buf, env->tab, NULL, stdin);
   if (out_end_token != NULL) {
-    *out_end_token = parser.current_token;
+    *out_end_token = env->parser.current_token;
   }
   return res;
 }
@@ -315,8 +378,10 @@ TEST test_unit_type_evaluation(void) {
 }
 
 TEST test_unit_token_to_pt_index(void) {
-  sym_table_t *tab = create_test_symtable();
-  ASSERT(tab != NULL);
+  Test_Env_t *env = create_test_env();
+  ASSERT(env != NULL);
+  sym_table_t *tab = env->tab;
+  Parser_t *parser = &env->parser;
 
   Token_t t_plus = {.type = PLUS_TOKEN};
   Token_t t_minus = {.type = MINUS_TOKEN};
@@ -336,25 +401,25 @@ TEST test_unit_token_to_pt_index(void) {
   Token_t t_semi = {.type = SEMICOLON_TOKEN};
   Token_t t_eof = {.type = EOF_TOKEN};
 
-  ASSERT_EQ(PT_ADD, psa_token_to_ptable_index(&t_plus, tab, false, 0));
-  ASSERT_EQ(PT_SUB, psa_token_to_ptable_index(&t_minus, tab, false, 0));
-  ASSERT_EQ(PT_UNARY_NEG, psa_token_to_ptable_index(&t_minus, tab, true, 0));
-  ASSERT_EQ(PT_MUL, psa_token_to_ptable_index(&t_mul, tab, false, 0));
-  ASSERT_EQ(PT_DIV, psa_token_to_ptable_index(&t_div, tab, false, 0));
-  ASSERT_EQ(PT_LT, psa_token_to_ptable_index(&t_lt, tab, false, 0));
-  ASSERT_EQ(PT_GT, psa_token_to_ptable_index(&t_gt, tab, false, 0));
-  ASSERT_EQ(PT_LE, psa_token_to_ptable_index(&t_le, tab, false, 0));
-  ASSERT_EQ(PT_GE, psa_token_to_ptable_index(&t_ge, tab, false, 0));
-  ASSERT_EQ(PT_EQ, psa_token_to_ptable_index(&t_eq, tab, false, 0));
-  ASSERT_EQ(PT_NEQ, psa_token_to_ptable_index(&t_neq, tab, false, 0));
-  ASSERT_EQ(PT_AND, psa_token_to_ptable_index(&t_and, tab, false, 0));
-  ASSERT_EQ(PT_OR, psa_token_to_ptable_index(&t_or, tab, false, 0));
-  ASSERT_EQ(PT_UNARY_NOT, psa_token_to_ptable_index(&t_not, tab, true, 0));
-  ASSERT_EQ(PT_OPENING_BRACE, psa_token_to_ptable_index(&t_lpar, tab, false, 0));
+  ASSERT_EQ(PT_ADD, psa_token_to_ptable_index(&t_plus, parser, tab, false, 0));
+  ASSERT_EQ(PT_SUB, psa_token_to_ptable_index(&t_minus, parser, tab, false, 0));
+  ASSERT_EQ(PT_UNARY_NEG, psa_token_to_ptable_index(&t_minus, parser, tab, true, 0));
+  ASSERT_EQ(PT_MUL, psa_token_to_ptable_index(&t_mul, parser, tab, false, 0));
+  ASSERT_EQ(PT_DIV, psa_token_to_ptable_index(&t_div, parser, tab, false, 0));
+  ASSERT_EQ(PT_LT, psa_token_to_ptable_index(&t_lt, parser, tab, false, 0));
+  ASSERT_EQ(PT_GT, psa_token_to_ptable_index(&t_gt, parser, tab, false, 0));
+  ASSERT_EQ(PT_LE, psa_token_to_ptable_index(&t_le, parser, tab, false, 0));
+  ASSERT_EQ(PT_GE, psa_token_to_ptable_index(&t_ge, parser, tab, false, 0));
+  ASSERT_EQ(PT_EQ, psa_token_to_ptable_index(&t_eq, parser, tab, false, 0));
+  ASSERT_EQ(PT_NEQ, psa_token_to_ptable_index(&t_neq, parser, tab, false, 0));
+  ASSERT_EQ(PT_AND, psa_token_to_ptable_index(&t_and, parser, tab, false, 0));
+  ASSERT_EQ(PT_OR, psa_token_to_ptable_index(&t_or, parser, tab, false, 0));
+  ASSERT_EQ(PT_UNARY_NOT, psa_token_to_ptable_index(&t_not, parser, tab, true, 0));
+  ASSERT_EQ(PT_OPENING_BRACE, psa_token_to_ptable_index(&t_lpar, parser, tab, false, 0));
 
   /* Pravá závorka uvnitř výrazu vs. vnější ukončovací závorka */
-  ASSERT_EQ(PT_CLOSING_BRACE, psa_token_to_ptable_index(&t_rpar, tab, false, 1));
-  ASSERT_EQ(PT_DOLLAR, psa_token_to_ptable_index(&t_rpar, tab, false, 0));
+  ASSERT_EQ(PT_CLOSING_BRACE, psa_token_to_ptable_index(&t_rpar, parser, tab, false, 1));
+  ASSERT_EQ(PT_DOLLAR, psa_token_to_ptable_index(&t_rpar, parser, tab, false, 0));
 
   /* Operandy */
   Token_t t_int = make_int(1);
@@ -362,34 +427,34 @@ TEST test_unit_token_to_pt_index(void) {
   Token_t t_str = make_str("abc");
   Token_t t_unit = {.type = UNIT_TOKEN};
   Token_t t_var = make_id("a");
-  Token_t t_null_id = make_id(NULL);
 
-  ASSERT_EQ(PT_OPERAND, psa_token_to_ptable_index(&t_int, tab, false, 0));
-  ASSERT_EQ(PT_OPERAND, psa_token_to_ptable_index(&t_dbl, tab, false, 0));
-  ASSERT_EQ(PT_OPERAND, psa_token_to_ptable_index(&t_str, tab, false, 0));
-  ASSERT_EQ(PT_OPERAND, psa_token_to_ptable_index(&t_unit, tab, false, 0));
-  ASSERT_EQ(PT_OPERAND, psa_token_to_ptable_index(&t_var, tab, false, 0));
-  ASSERT_EQ(PT_OPERAND, psa_token_to_ptable_index(&t_null_id, tab, false, 0));
+  ASSERT_EQ(PT_OPERAND, psa_token_to_ptable_index(&t_int, parser, tab, false, 0));
+  ASSERT_EQ(PT_OPERAND, psa_token_to_ptable_index(&t_dbl, parser, tab, false, 0));
+  ASSERT_EQ(PT_OPERAND, psa_token_to_ptable_index(&t_str, parser, tab, false, 0));
+  ASSERT_EQ(PT_OPERAND, psa_token_to_ptable_index(&t_unit, parser, tab, false, 0));
+  ASSERT_EQ(PT_OPERAND, psa_token_to_ptable_index(&t_var, parser, tab, false, 0));
 
   /* Klíčová slova v tabulce symbolů musí vracet PT_DOLLAR */
   Token_t t_kw_then = make_id("then");
   Token_t t_kw_else = make_id("else");
   Token_t t_kw_do = make_id("do");
-  ASSERT_EQ(PT_DOLLAR, psa_token_to_ptable_index(&t_kw_then, tab, false, 0));
-  ASSERT_EQ(PT_DOLLAR, psa_token_to_ptable_index(&t_kw_else, tab, false, 0));
-  ASSERT_EQ(PT_DOLLAR, psa_token_to_ptable_index(&t_kw_do, tab, false, 0));
+  ASSERT_EQ(PT_DOLLAR, psa_token_to_ptable_index(&t_kw_then, parser, tab, false, 0));
+  ASSERT_EQ(PT_DOLLAR, psa_token_to_ptable_index(&t_kw_else, parser, tab, false, 0));
+  ASSERT_EQ(PT_DOLLAR, psa_token_to_ptable_index(&t_kw_do, parser, tab, false, 0));
 
   /* Ostatní ukončovací tokeny */
-  ASSERT_EQ(PT_DOLLAR, psa_token_to_ptable_index(&t_semi, tab, false, 0));
-  ASSERT_EQ(PT_DOLLAR, psa_token_to_ptable_index(&t_eof, tab, false, 0));
+  ASSERT_EQ(PT_DOLLAR, psa_token_to_ptable_index(&t_semi, parser, tab, false, 0));
+  ASSERT_EQ(PT_DOLLAR, psa_token_to_ptable_index(&t_eof, parser, tab, false, 0));
 
-  sym_table_free(tab);
+  destroy_test_env(env);
   PASS();
 }
 
 TEST test_unit_reduce_rules_and_errors(void) {
-  sym_table_t *tab = create_test_symtable();
-  ASSERT(tab != NULL);
+  Test_Env_t *env = create_test_env();
+  ASSERT(env != NULL);
+  sym_table_t *tab = env->tab;
+  Parser_t *parser = &env->parser;
   Stack_t stack;
   Return_Code_t code;
 
@@ -397,12 +462,12 @@ TEST test_unit_reduce_rules_and_errors(void) {
   psa_stack_init(&stack, &code);
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_TERMINAL,
                                         .data.token = make_int(5)}, &code);
-  ASSERT_EQ(-1, psa_reduce(&stack, tab, &code));
+  ASSERT_EQ(-1, psa_reduce(&stack, tab, &code, parser));
 
   /* 2. Prázdný handle (rhs_len == 0) */
   psa_stack_init(&stack, &code);
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_HANDLE_START}, &code);
-  ASSERT_EQ(-1, psa_reduce(&stack, tab, &code));
+  ASSERT_EQ(-1, psa_reduce(&stack, tab, &code, parser));
 
   /* 3. Příliš dlouhý handle (rhs_len == 4) */
   psa_stack_init(&stack, &code);
@@ -411,14 +476,14 @@ TEST test_unit_reduce_rules_and_errors(void) {
     psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
                                           .data.expr_type = INT}, &code);
   }
-  ASSERT_EQ(-1, psa_reduce(&stack, tab, &code));
+  ASSERT_EQ(-1, psa_reduce(&stack, tab, &code, parser));
 
   /* 4. rhs_len == 1: E -> () (UNIT_TOKEN) */
   psa_stack_init(&stack, &code);
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_HANDLE_START}, &code);
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_TERMINAL,
                                         .data.token = {.type = UNIT_TOKEN}}, &code);
-  ASSERT_EQ(0, psa_reduce(&stack, tab, &code));
+  ASSERT_EQ(0, psa_reduce(&stack, tab, &code, parser));
   ASSERT_EQ(2, stack.top);
   ASSERT_EQ(PSA_NON_TERMINAL, stack.data[1].symbol_type);
   ASSERT_EQ(UNIT, stack.data[1].data.expr_type);
@@ -428,25 +493,33 @@ TEST test_unit_reduce_rules_and_errors(void) {
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_HANDLE_START}, &code);
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_TERMINAL,
                                         .data.token = make_id(NULL)}, &code);
-  ASSERT_EQ(-1, psa_reduce(&stack, tab, &code));
+  ASSERT_EQ(-1, psa_reduce(&stack, tab, &code, parser));
 
   psa_stack_init(&stack, &code);
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_HANDLE_START}, &code);
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_TERMINAL,
                                         .data.token = make_id("missing_var")}, &code);
-  ASSERT_EQ(-1, psa_reduce(&stack, tab, &code));
+  ASSERT_EQ(-1, psa_reduce(&stack, tab, &code, parser));
 
+  /* Built-in funkce bez () (není v žádném scopu) */
   psa_stack_init(&stack, &code);
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_HANDLE_START}, &code);
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_TERMINAL,
                                         .data.token = make_id("readInt")}, &code);
-  ASSERT_EQ(-1, psa_reduce(&stack, tab, &code));
+  ASSERT_EQ(-1, psa_reduce(&stack, tab, &code, parser));
+
+  /* Uživatelská funkce bez () (je v globálním scopu, ale má arg_count >= 0) */
+  psa_stack_init(&stack, &code);
+  psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_HANDLE_START}, &code);
+  psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_TERMINAL,
+                                        .data.token = make_id("compute")}, &code);
+  ASSERT_EQ(-1, psa_reduce(&stack, tab, &code, parser));
 
   psa_stack_init(&stack, &code);
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_HANDLE_START}, &code);
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_TERMINAL,
                                         .data.token = make_id("uninit_x")}, &code);
-  ASSERT_EQ(-1, psa_reduce(&stack, tab, &code));
+  ASSERT_EQ(-1, psa_reduce(&stack, tab, &code, parser));
 
   /* 6. rhs_len == 2: neplatný unární operátor (+ E) */
   psa_stack_init(&stack, &code);
@@ -455,7 +528,7 @@ TEST test_unit_reduce_rules_and_errors(void) {
                                         .data.token = {.type = PLUS_TOKEN}}, &code);
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
                                         .data.expr_type = INT}, &code);
-  ASSERT_EQ(-1, psa_reduce(&stack, tab, &code));
+  ASSERT_EQ(-1, psa_reduce(&stack, tab, &code, parser));
 
   /* 7. rhs_len == 3: neplatná kombinace symbolů (E E E) */
   psa_stack_init(&stack, &code);
@@ -466,9 +539,9 @@ TEST test_unit_reduce_rules_and_errors(void) {
                                         .data.expr_type = INT}, &code);
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
                                         .data.expr_type = INT}, &code);
-  ASSERT_EQ(-1, psa_reduce(&stack, tab, &code));
+  ASSERT_EQ(-1, psa_reduce(&stack, tab, &code, parser));
 
-  sym_table_free(tab);
+  destroy_test_env(env);
   PASS();
 }
 
@@ -477,20 +550,21 @@ TEST test_unit_reduce_rules_and_errors(void) {
 /* ========================================================================= */
 
 TEST test_edge_null_and_lexer_errors(void) {
-  sym_table_t *tab = create_test_symtable();
+  Test_Env_t *env = create_test_env();
   Data_buff_t buf = {0};
   Parser_t parser = {0};
+  init_stack(&parser.scope_stack);
   parser.current_token = make_int(1);
   parser.next_token.type = -1;
 
   /* NULL ukazatele */
-  ASSERT_EQ(-1, psa(NULL, &buf, tab, NULL, stdin));
-  ASSERT_EQ(-1, psa(&parser, NULL, tab, NULL, stdin));
+  ASSERT_EQ(-1, psa(NULL, &buf, env->tab, NULL, stdin));
+  ASSERT_EQ(-1, psa(&parser, NULL, env->tab, NULL, stdin));
   ASSERT_EQ(-1, psa(&parser, &buf, NULL, NULL, stdin));
 
   /* INVALID_TOKEN a MEMORY_ERROR na začátku i uprostřed výrazu */
   Token_t t_inv_start[] = {{.type = INVALID_TOKEN}};
-  ASSERT_EQ(-1, run_psa_tokens(tab, t_inv_start, 1, NULL));
+  ASSERT_EQ(-1, run_psa_tokens(env, t_inv_start, 1, NULL));
 
   Token_t t_mem_mid[] = {
     make_int(10),
@@ -498,14 +572,14 @@ TEST test_edge_null_and_lexer_errors(void) {
     {.type = MEMORY_ERROR},
     {.type = SEMICOLON_TOKEN}
   };
-  ASSERT_EQ(-1, run_psa_tokens(tab, t_mem_mid, 4, NULL));
+  ASSERT_EQ(-1, run_psa_tokens(env, t_mem_mid, 4, NULL));
 
-  sym_table_free(tab);
+  destroy_test_env(env);
   PASS();
 }
 
 TEST test_edge_comments_and_terminators(void) {
-  sym_table_t *tab = create_test_symtable();
+  Test_Env_t *env = create_test_env();
   Token_t end_tok = {0};
 
   /* Více komentářů před výrazem i mezi každým tokenem */
@@ -526,7 +600,7 @@ TEST test_edge_comments_and_terminators(void) {
     {.type = COMMENT_SPACE_TOKEN},
     {.type = SEMICOLON_TOKEN}
   };
-  ASSERT_EQ(0, run_psa_tokens(tab, t_comments, 15, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(env, t_comments, 15, &end_tok));
   ASSERT_EQ(SEMICOLON_TOKEN, end_tok.type);
 
   /* Ukončení výrazu čárkou (argument funkce): a + 1, */
@@ -536,7 +610,7 @@ TEST test_edge_comments_and_terminators(void) {
     make_int(1),
     {.type = COMMA_TOKEN}
   };
-  ASSERT_EQ(0, run_psa_tokens(tab, t_comma, 4, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(env, t_comma, 4, &end_tok));
   ASSERT_EQ(COMMA_TOKEN, end_tok.type);
 
   /* Ukončení výrazu na EOF: a * 3 */
@@ -546,7 +620,7 @@ TEST test_edge_comments_and_terminators(void) {
     make_int(3),
     {.type = EOF_TOKEN}
   };
-  ASSERT_EQ(0, run_psa_tokens(tab, t_eof, 4, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(env, t_eof, 4, &end_tok));
   ASSERT_EQ(EOF_TOKEN, end_tok.type);
 
   /* Ukončení výrazu klíčovým slovem 'else' */
@@ -556,16 +630,16 @@ TEST test_edge_comments_and_terminators(void) {
     make_int(5),
     make_id("else")
   };
-  ASSERT_EQ(0, run_psa_tokens(tab, t_else, 4, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(env, t_else, 4, &end_tok));
   ASSERT_EQ(IDENTIFIER_TOKEN, end_tok.type);
   ASSERT_STR_EQ("else", end_tok.data.string.data);
 
-  sym_table_free(tab);
+  destroy_test_env(env);
   PASS();
 }
 
 TEST test_edge_unary_operators(void) {
-  sym_table_t *tab = create_test_symtable();
+  Test_Env_t *env = create_test_env();
   Token_t end_tok = {0};
 
   /* Dvojité unární mínus: --a; */
@@ -575,7 +649,7 @@ TEST test_edge_unary_operators(void) {
     make_id("a"),
     {.type = SEMICOLON_TOKEN}
   };
-  ASSERT_EQ(0, run_psa_tokens(tab, t_double_neg, 4, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(env, t_double_neg, 4, &end_tok));
   ASSERT_EQ(SEMICOLON_TOKEN, end_tok.type);
 
   /* Dvojitá logická negace: !!c; */
@@ -585,7 +659,7 @@ TEST test_edge_unary_operators(void) {
     make_id("c"),
     {.type = SEMICOLON_TOKEN}
   };
-  ASSERT_EQ(0, run_psa_tokens(tab, t_double_not, 4, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(env, t_double_not, 4, &end_tok));
   ASSERT_EQ(SEMICOLON_TOKEN, end_tok.type);
 
   /* Binární mínus následované unárním mínusem: a - -b; */
@@ -596,7 +670,7 @@ TEST test_edge_unary_operators(void) {
     make_id("b"),
     {.type = SEMICOLON_TOKEN}
   };
-  ASSERT_EQ(0, run_psa_tokens(tab, t_bin_unary, 5, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(env, t_bin_unary, 5, &end_tok));
   ASSERT_EQ(SEMICOLON_TOKEN, end_tok.type);
 
   /* Unární mínus za násobením a dělením: a * -2 / -b; */
@@ -610,15 +684,15 @@ TEST test_edge_unary_operators(void) {
     make_id("b"),
     {.type = SEMICOLON_TOKEN}
   };
-  ASSERT_EQ(0, run_psa_tokens(tab, t_mul_unary, 8, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(env, t_mul_unary, 8, &end_tok));
   ASSERT_EQ(SEMICOLON_TOKEN, end_tok.type);
 
   /* Chyba: osamocený unární operátor bez operandu: -; a !; */
   Token_t t_lonely_neg[] = {{.type = MINUS_TOKEN}, {.type = SEMICOLON_TOKEN}};
-  ASSERT_EQ(-1, run_psa_tokens(tab, t_lonely_neg, 2, NULL));
+  ASSERT_EQ(-1, run_psa_tokens(env, t_lonely_neg, 2, NULL));
 
   Token_t t_lonely_not[] = {{.type = NOT_TOKEN}, {.type = SEMICOLON_TOKEN}};
-  ASSERT_EQ(-1, run_psa_tokens(tab, t_lonely_not, 2, NULL));
+  ASSERT_EQ(-1, run_psa_tokens(env, t_lonely_not, 2, NULL));
 
   /* Chyba: unární operátor za operandem: a -; */
   Token_t t_trailing_minus[] = {
@@ -626,14 +700,14 @@ TEST test_edge_unary_operators(void) {
     {.type = MINUS_TOKEN},
     {.type = SEMICOLON_TOKEN}
   };
-  ASSERT_EQ(-1, run_psa_tokens(tab, t_trailing_minus, 3, NULL));
+  ASSERT_EQ(-1, run_psa_tokens(env, t_trailing_minus, 3, NULL));
 
-  sym_table_free(tab);
+  destroy_test_env(env);
   PASS();
 }
 
 TEST test_edge_parentheses_and_unit(void) {
-  sym_table_t *tab = create_test_symtable();
+  Test_Env_t *env = create_test_env();
   Token_t end_tok = {0};
 
   /* Hluboce zanořené závorky: (((((a))))); */
@@ -651,7 +725,7 @@ TEST test_edge_parentheses_and_unit(void) {
     {.type = CLOSING_BRACE_TOKEN},
     {.type = SEMICOLON_TOKEN}
   };
-  ASSERT_EQ(0, run_psa_tokens(tab, t_deep, 12, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(env, t_deep, 12, &end_tok));
   ASSERT_EQ(SEMICOLON_TOKEN, end_tok.type);
 
   /* Literál () jako UNIT_TOKEN: u == (); */
@@ -661,7 +735,7 @@ TEST test_edge_parentheses_and_unit(void) {
     {.type = UNIT_TOKEN},
     {.type = SEMICOLON_TOKEN}
   };
-  ASSERT_EQ(0, run_psa_tokens(tab, t_unit_cmp, 4, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(env, t_unit_cmp, 4, &end_tok));
   ASSERT_EQ(SEMICOLON_TOKEN, end_tok.type);
 
   /* Chyba: prázdné samostatné závorky '(' a ')': ( ); */
@@ -670,7 +744,7 @@ TEST test_edge_parentheses_and_unit(void) {
     {.type = CLOSING_BRACE_TOKEN},
     {.type = SEMICOLON_TOKEN}
   };
-  ASSERT_EQ(-1, run_psa_tokens(tab, t_empty_parens, 3, NULL));
+  ASSERT_EQ(-1, run_psa_tokens(env, t_empty_parens, 3, NULL));
 
   /* Nadbytečná pravá závorka na konci ukončí výraz (např. konec if(cond)): (a + 1)) */
   Token_t t_extra_rpar[] = {
@@ -681,7 +755,7 @@ TEST test_edge_parentheses_and_unit(void) {
     {.type = CLOSING_BRACE_TOKEN},
     {.type = CLOSING_BRACE_TOKEN}
   };
-  ASSERT_EQ(0, run_psa_tokens(tab, t_extra_rpar, 6, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(env, t_extra_rpar, 6, &end_tok));
   ASSERT_EQ(CLOSING_BRACE_TOKEN, end_tok.type);
 
   /* Chyba: chybějící operátor mezi závorkami: (a + 1)(b + 2); */
@@ -698,7 +772,7 @@ TEST test_edge_parentheses_and_unit(void) {
     {.type = CLOSING_BRACE_TOKEN},
     {.type = SEMICOLON_TOKEN}
   };
-  ASSERT_EQ(-1, run_psa_tokens(tab, t_adj_parens, 11, NULL));
+  ASSERT_EQ(-1, run_psa_tokens(env, t_adj_parens, 11, NULL));
 
   /* Chyba: neuzavřená závorka před klíčovým slovem: (a + 1 then */
   Token_t t_unclosed_kw[] = {
@@ -708,22 +782,24 @@ TEST test_edge_parentheses_and_unit(void) {
     make_int(1),
     make_id("then")
   };
-  ASSERT_EQ(-1, run_psa_tokens(tab, t_unclosed_kw, 5, NULL));
+  ASSERT_EQ(-1, run_psa_tokens(env, t_unclosed_kw, 5, NULL));
 
-  sym_table_free(tab);
+  destroy_test_env(env);
   PASS();
 }
 
- TEST test_edge_bool_literals_and_spec_fixes(void) {
-  sym_table_t *tab = create_test_symtable();
+TEST test_edge_bool_literals_and_spec_fixes(void) {
+  Test_Env_t *env = create_test_env();
+  sym_table_t *tab = env->tab;
+  Parser_t *parser = &env->parser;
   Token_t end_tok = {0};
   Return_Code_t code;
 
   /* 1. Mapování true a false na PT_OPERAND (nesmí vracet PT_DOLLAR) */
   Token_t t_true = make_id("true");
   Token_t t_false = make_id("false");
-  ASSERT_EQ(PT_OPERAND, psa_token_to_ptable_index(&t_true, tab, false, 0));
-  ASSERT_EQ(PT_OPERAND, psa_token_to_ptable_index(&t_false, tab, false, 0));
+  ASSERT_EQ(PT_OPERAND, psa_token_to_ptable_index(&t_true, parser, tab, false, 0));
+  ASSERT_EQ(PT_OPERAND, psa_token_to_ptable_index(&t_false, parser, tab, false, 0));
 
   /* 2. Redukce literálů true a false na typ BOOL */
   Stack_t stack;
@@ -731,7 +807,7 @@ TEST test_edge_parentheses_and_unit(void) {
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_HANDLE_START}, &code);
   psa_stack_push(&stack, (Stack_Item_t){.symbol_type = PSA_TERMINAL,
                                         .data.token = make_id("true")}, &code);
-  ASSERT_EQ(0, psa_reduce(&stack, tab, &code));
+  ASSERT_EQ(0, psa_reduce(&stack, tab, &code, parser));
   ASSERT_EQ(BOOL, stack.data[1].data.expr_type);
 
   /* 3. Samostatné literály true a false i jejich kombinace ve výrazech */
@@ -748,7 +824,7 @@ TEST test_edge_parentheses_and_unit(void) {
     make_id("true"),
     make_id("then")
   };
-  ASSERT_EQ(0, run_psa_tokens(tab, t_bool_expr, 11, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(env, t_bool_expr, 11, &end_tok));
   ASSERT_EQ(IDENTIFIER_TOKEN, end_tok.type);
   ASSERT_STR_EQ("then", end_tok.data.string.data);
 
@@ -758,7 +834,7 @@ TEST test_edge_parentheses_and_unit(void) {
     make_id("true"),
     {.type = SEMICOLON_TOKEN}
   };
-  ASSERT_EQ(-1, run_psa_tokens(tab, t_neg_bool, 3, NULL));
+  ASSERT_EQ(-1, run_psa_tokens(env, t_neg_bool, 3, NULL));
 
   /* 5. Porovnání UNSET == UNSET a UNSET != UNSET musí selhat */
   ASSERT_EQ(FAILED, psa_eval_expression_type(EQUALS_TOKEN, UNSET, UNSET));
@@ -778,7 +854,7 @@ TEST test_edge_parentheses_and_unit(void) {
     make_str("zzz"),
     {.type = SEMICOLON_TOKEN}
   };
-  ASSERT_EQ(0, run_psa_tokens(tab, t_str_ops, 6, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(env, t_str_ops, 6, &end_tok));
   ASSERT_EQ(SEMICOLON_TOKEN, end_tok.type);
 
   /* 7. Neplatné binární použití unárního '!': a ! c; a (a) ! c; */
@@ -788,7 +864,7 @@ TEST test_edge_parentheses_and_unit(void) {
     make_id("c"),
     {.type = SEMICOLON_TOKEN}
   };
-  ASSERT_EQ(-1, run_psa_tokens(tab, t_bin_not_1, 4, NULL));
+  ASSERT_EQ(-1, run_psa_tokens(env, t_bin_not_1, 4, NULL));
 
   Token_t t_bin_not_2[] = {
     {.type = OPENING_BRACE_TOKEN},
@@ -798,15 +874,14 @@ TEST test_edge_parentheses_and_unit(void) {
     make_id("c"),
     {.type = SEMICOLON_TOKEN}
   };
-  ASSERT_EQ(-1, run_psa_tokens(tab, t_bin_not_2, 6, NULL));
+  ASSERT_EQ(-1, run_psa_tokens(env, t_bin_not_2, 6, NULL));
 
-  sym_table_free(tab);
+  destroy_test_env(env);
   PASS();
 }
 
-
 TEST test_edge_precedence_and_associativity(void) {
-  sym_table_t *tab = create_test_symtable();
+  Test_Env_t *env = create_test_env();
   Token_t end_tok = {0};
 
   /* Neuzávorkované kombinování < a == je syntakticky zakázáno: a < 10 == true; */
@@ -818,7 +893,7 @@ TEST test_edge_precedence_and_associativity(void) {
     make_id("c"),
     {.type = SEMICOLON_TOKEN}
   };
-  ASSERT_EQ(-1, run_psa_tokens(tab, t_rel_eq_unbraced, 6, NULL));
+  ASSERT_EQ(-1, run_psa_tokens(env, t_rel_eq_unbraced, 6, NULL));
 
   /* Uzávorkované (a < 10) == c je validní */
   Token_t t_rel_eq_braced[] = {
@@ -831,17 +906,17 @@ TEST test_edge_precedence_and_associativity(void) {
     make_id("c"),
     {.type = SEMICOLON_TOKEN}
   };
-  ASSERT_EQ(0, run_psa_tokens(tab, t_rel_eq_braced, 8, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(env, t_rel_eq_braced, 8, &end_tok));
   ASSERT_EQ(SEMICOLON_TOKEN, end_tok.type);
 
-  /* Konkatenace řetězců přes '+' není povolena: str + "test"; */
+  /* Konkatenace řetězců přes '+' je validní: str + "test"; */
   Token_t t_str_plus[] = {
     make_id("str"),
     {.type = PLUS_TOKEN},
     make_str("test"),
     {.type = SEMICOLON_TOKEN}
   };
-  ASSERT_EQ(0, run_psa_tokens(tab, t_str_plus, 4, NULL));
+  ASSERT_EQ(0, run_psa_tokens(env, t_str_plus, 4, NULL));
 
   /* Dělení nulou jako literálem je syntakticky i typově validní (runtime chyba): a / 0; */
   Token_t t_div_zero[] = {
@@ -850,17 +925,17 @@ TEST test_edge_precedence_and_associativity(void) {
     make_int(0),
     {.type = SEMICOLON_TOKEN}
   };
-  ASSERT_EQ(0, run_psa_tokens(tab, t_div_zero, 4, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(env, t_div_zero, 4, &end_tok));
 
-  sym_table_free(tab);
+  destroy_test_env(env);
   PASS();
 }
 
 TEST test_edge_function_calls_in_expressions(void) {
-  sym_table_t *tab = create_test_symtable();
+  Test_Env_t *env = create_test_env();
   Token_t end_tok = {0};
 
-  /* 1. Bezparametrická vestavěná funkce ve výrazu: readInt() + 10 */
+  /* 1. Bezparametrická vestavěná funkce ve výrazu: readInt() + 10 (závorky i UNIT_TOKEN) */
   Token_t t_fn_zero[] = {
     make_id("readInt"),
     {.type = OPENING_BRACE_TOKEN},
@@ -868,7 +943,17 @@ TEST test_edge_function_calls_in_expressions(void) {
     {.type = PLUS_TOKEN},
     make_int(10)
   };
-  ASSERT_EQ(0, run_psa_tokens(tab, t_fn_zero, 5, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(env, t_fn_zero, 5, &end_tok));
+
+  Token_t t_fn_zero_unit[] = {
+    make_id("readInt"),
+    {.type = UNIT_TOKEN},
+    {.type = PLUS_TOKEN},
+    make_int(10),
+    {.type = SEMICOLON_TOKEN}
+  };
+  ASSERT_EQ(0, run_psa_tokens(env, t_fn_zero_unit, 5, &end_tok));
+  ASSERT_EQ(SEMICOLON_TOKEN, end_tok.type);
 
   /* 2. Jednoparametrická vestavěná funkce: strLength(str) * 2; */
   Token_t t_fn_one[] = {
@@ -879,7 +964,7 @@ TEST test_edge_function_calls_in_expressions(void) {
     {.type = MULTIPLICATION_TOKEN},
     make_int(2),
   };
-  ASSERT_EQ(0, run_psa_tokens(tab, t_fn_one, 6, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(env, t_fn_one, 6, &end_tok));
 
   /* 3. Víceparametrická funkce s výrazy v argumentech: subStr(str, a + 1, 5) == "abc"; */
   Token_t t_fn_multi[] = {
@@ -896,7 +981,7 @@ TEST test_edge_function_calls_in_expressions(void) {
     {.type = EQUALS_TOKEN},
     make_str("abc"),
   };
-  ASSERT_EQ(0, run_psa_tokens(tab, t_fn_multi, 12, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(env, t_fn_multi, 12, &end_tok));
 
   /* 4. Vnořené volání funkcí: chr(ord(str, 0) + 1) != ""; */
   Token_t t_fn_nested[] = {
@@ -914,9 +999,9 @@ TEST test_edge_function_calls_in_expressions(void) {
     {.type = NOT_EQUALS_TOKEN},
     make_str(""),
   };
-  ASSERT_EQ(0, run_psa_tokens(tab, t_fn_nested, 13, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(env, t_fn_nested, 13, &end_tok));
 
-  /* 5. Uživatelská funkce s více parametry: compute(a * 2, -b + 1.0) / 2.0; */
+  /* 5. Uživatelská funkce v globálním scopu: compute(a * 2, -b + 1.0) / 2.0; */
   Token_t t_fn_user[] = {
     make_id("compute"),
     {.type = OPENING_BRACE_TOKEN},
@@ -932,7 +1017,7 @@ TEST test_edge_function_calls_in_expressions(void) {
     {.type = DIVISION_TOKEN},
     make_double(2.0),
   };
-  ASSERT_EQ(0, run_psa_tokens(tab, t_fn_user, 13, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(env, t_fn_user, 13, &end_tok));
 
   /* 6. Chybné volání funkcí: nedeklarovaná funkce unknownFn(1); */
   Token_t t_fn_undef[] = {
@@ -941,7 +1026,7 @@ TEST test_edge_function_calls_in_expressions(void) {
     make_int(1),
     {.type = CLOSING_BRACE_TOKEN},
   };
-  ASSERT_EQ(-1, run_psa_tokens(tab, t_fn_undef, 4, NULL));
+  ASSERT_EQ(-1, run_psa_tokens(env, t_fn_undef, 4, NULL));
 
   /* 7. Chybné volání funkcí: volání proměnné jako funkce a(1); */
   Token_t t_var_as_fn[] = {
@@ -950,7 +1035,7 @@ TEST test_edge_function_calls_in_expressions(void) {
     make_int(1),
     {.type = CLOSING_BRACE_TOKEN},
   };
-  ASSERT_EQ(-1, run_psa_tokens(tab, t_var_as_fn, 4, NULL));
+  ASSERT_EQ(-1, run_psa_tokens(env, t_var_as_fn, 4, NULL));
 
   /* 8. Chybné volání funkcí: špatný počet argumentů strLength(str, 1); */
   Token_t t_fn_bad_argc[] = {
@@ -961,7 +1046,7 @@ TEST test_edge_function_calls_in_expressions(void) {
     make_int(1),
     {.type = CLOSING_BRACE_TOKEN},
   };
-  ASSERT_EQ(-1, run_psa_tokens(tab, t_fn_bad_argc, 6, NULL));
+  ASSERT_EQ(-1, run_psa_tokens(env, t_fn_bad_argc, 6, NULL));
 
   /* 9. Chybné volání funkcí: špatný typ argumentu strLength(a); */
   Token_t t_fn_bad_argtype[] = {
@@ -970,7 +1055,7 @@ TEST test_edge_function_calls_in_expressions(void) {
     make_id("a"),
     {.type = CLOSING_BRACE_TOKEN},
   };
-  ASSERT_EQ(-1, run_psa_tokens(tab, t_fn_bad_argtype, 4, NULL));
+  ASSERT_EQ(-1, run_psa_tokens(env, t_fn_bad_argtype, 4, NULL));
 
   /* 10. Chybné volání funkcí: návratový typ UNIT v aritmetice print(a) + 1; */
   Token_t t_fn_unit_arith[] = {
@@ -981,9 +1066,99 @@ TEST test_edge_function_calls_in_expressions(void) {
     {.type = PLUS_TOKEN},
     make_int(1),
   };
-  ASSERT_EQ(-1, run_psa_tokens(tab, t_fn_unit_arith, 6, NULL));
+  ASSERT_EQ(-1, run_psa_tokens(env, t_fn_unit_arith, 6, NULL));
 
-  sym_table_free(tab);
+  destroy_test_env(env);
+  PASS();
+}
+
+TEST test_edge_scopes_and_shadowing(void) {
+  Test_Env_t *env = create_test_env();
+  ASSERT(env != NULL);
+  Token_t end_tok = {0};
+
+  /* 1. Symbol vložený pouze přes sym_insert (mimo scope_stack) nesmí být vidět */
+  unsigned int k_orphan = sym_insert(env->tab, "orphan_var");
+  sym_set_type_t(env->tab, k_orphan, INT);
+  sym_set_initilized(env->tab, k_orphan, 1);
+
+  Token_t t_orphan[] = {
+    make_id("orphan_var"),
+    {.type = PLUS_TOKEN},
+    make_int(1),
+    {.type = SEMICOLON_TOKEN}
+  };
+  ASSERT_EQ(-1, run_psa_tokens(env, t_orphan, 4, NULL));
+
+  /* 2. Vnořený blokový scope: přístup k proměnné z vnějšího i vnitřního scopu */
+  env->parser.current_token.first_on_line = false;
+  ASSERT(scope_enter(&env->parser, false));
+  add_scoped_var(env, "inner_x", INT, 1);
+
+  Token_t t_nested_ok[] = {
+    make_id("a"),
+    {.type = PLUS_TOKEN},
+    make_id("inner_x"),
+    {.type = SEMICOLON_TOKEN}
+  };
+  ASSERT_EQ(0, run_psa_tokens(env, t_nested_ok, 4, &end_tok));
+  ASSERT_EQ(SEMICOLON_TOKEN, end_tok.type);
+
+  /* 3. Zastiňování (shadowing): vnitřní 'a' typu STRING zastíní vnější 'a' typu INT */
+  add_scoped_var(env, "a", STRING, 1);
+
+  Token_t t_shadow_str[] = {
+    make_id("a"),
+    {.type = PLUS_TOKEN},
+    make_str("_inner"),
+    {.type = SEMICOLON_TOKEN}
+  };
+  ASSERT_EQ(0, run_psa_tokens(env, t_shadow_str, 4, &end_tok));
+
+  /* Vnitřní 'a' je STRING, takže aritmetika 'a + 1' musí selhat */
+  Token_t t_shadow_int_fail[] = {
+    make_id("a"),
+    {.type = PLUS_TOKEN},
+    make_int(1),
+    {.type = SEMICOLON_TOKEN}
+  };
+  ASSERT_EQ(-1, run_psa_tokens(env, t_shadow_int_fail, 4, NULL));
+
+  /* 4. Globální uživatelská funkce i built-in funkce jsou dostupné i z vnořeného scopu */
+  Token_t t_fn_from_inner[] = {
+    make_id("compute"),
+    {.type = OPENING_BRACE_TOKEN},
+    make_id("inner_x"),
+    {.type = COMMA_TOKEN},
+    make_id("b"),
+    {.type = CLOSING_BRACE_TOKEN},
+    {.type = PLUS_TOKEN},
+    make_id("readDouble"),
+    {.type = UNIT_TOKEN},
+    {.type = SEMICOLON_TOKEN}
+  };
+  ASSERT_EQ(0, run_psa_tokens(env, t_fn_from_inner, 10, &end_tok));
+
+  /* 5. Po opuštění vnitřního scopu: 'inner_x' zaniká a 'a' je opět vnější INT */
+  ASSERT(scope_leave(&env->parser, env->tab));
+
+  Token_t t_after_leave_inner[] = {
+    make_id("inner_x"),
+    {.type = PLUS_TOKEN},
+    make_int(1),
+    {.type = SEMICOLON_TOKEN}
+  };
+  ASSERT_EQ(-1, run_psa_tokens(env, t_after_leave_inner, 4, NULL));
+
+  Token_t t_outer_a_restored[] = {
+    make_id("a"),
+    {.type = PLUS_TOKEN},
+    make_int(1),
+    {.type = SEMICOLON_TOKEN}
+  };
+  ASSERT_EQ(0, run_psa_tokens(env, t_outer_a_restored, 4, &end_tok));
+
+  destroy_test_env(env);
   PASS();
 }
 
@@ -992,7 +1167,7 @@ TEST test_edge_function_calls_in_expressions(void) {
 /* ========================================================================= */
 
 TEST test_complex_arithmetic_expression(void) {
-  sym_table_t *tab = create_test_symtable();
+  Test_Env_t *env = create_test_env();
   Token_t end_tok = {0};
 
   /* Výraz: -((a + 12) * (b - 3.5) / -(a - 1)) + (100 / 5 * 2 - -b); */
@@ -1032,15 +1207,15 @@ TEST test_complex_arithmetic_expression(void) {
     {.type = SEMICOLON_TOKEN}
   };
 
-  ASSERT_EQ(0, run_psa_tokens(tab, tokens, 33, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(env, tokens, 33, &end_tok));
   ASSERT_EQ(SEMICOLON_TOKEN, end_tok.type);
 
-  sym_table_free(tab);
+  destroy_test_env(env);
   PASS();
 }
 
 TEST test_complex_boolean_condition_with_keywords(void) {
-  sym_table_t *tab = create_test_symtable();
+  Test_Env_t *env = create_test_env();
   Token_t end_tok = {0};
 
   /* Výraz v podmínce if:
@@ -1073,59 +1248,17 @@ TEST test_complex_boolean_condition_with_keywords(void) {
     make_id("then")
   };
 
-  ASSERT_EQ(0, run_psa_tokens(tab, tokens, 24, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(env, tokens, 24, &end_tok));
   ASSERT_EQ(IDENTIFIER_TOKEN, end_tok.type);
   ASSERT_STR_EQ("then", end_tok.data.string.data);
 
-  sym_table_free(tab);
+  destroy_test_env(env);
   PASS();
 }
 
-TEST test_complex_dynamic_any_expression(void) {
-  sym_table_t *tab = create_test_symtable();
-  Token_t end_tok = {0};
-
-  /* Výraz s dynamickým typem ANY (dyn):
-   * (!dyn && (dyn + a * 2 > b)) || (dyn == "fallback" && dyn != ()) do
-   */
-  Token_t tokens[] = {
-    {.type = OPENING_BRACE_TOKEN},
-    {.type = NOT_TOKEN},
-    make_id("dyn"),
-    {.type = AND_TOKEN},
-    {.type = OPENING_BRACE_TOKEN},
-    make_id("dyn"),
-    {.type = PLUS_TOKEN},
-    make_id("a"),
-    {.type = MULTIPLICATION_TOKEN},
-    make_int(2),
-    {.type = MORE_THAN_TOKEN},
-    make_id("b"),
-    {.type = CLOSING_BRACE_TOKEN},
-    {.type = CLOSING_BRACE_TOKEN},
-    {.type = OR_TOKEN},
-    {.type = OPENING_BRACE_TOKEN},
-    make_id("dyn"),
-    {.type = EQUALS_TOKEN},
-    make_str("fallback"),
-    {.type = AND_TOKEN},
-    make_id("dyn"),
-    {.type = NOT_EQUALS_TOKEN},
-    {.type = UNIT_TOKEN},
-    {.type = CLOSING_BRACE_TOKEN},
-    make_id("do")
-  };
-
-  ASSERT_EQ(0, run_psa_tokens(tab, tokens, 25, &end_tok));
-  ASSERT_EQ(IDENTIFIER_TOKEN, end_tok.type);
-  ASSERT_STR_EQ("do", end_tok.data.string.data);
-
-  sym_table_free(tab);
-  PASS();
-}
 
 TEST test_complex_expression_with_function_calls(void) {
-  sym_table_t *tab = create_test_symtable();
+  Test_Env_t *env = create_test_env();
   Token_t end_tok = {0};
 
   /* Výraz kombinující volání funkcí, aritmetiku a logiku:
@@ -1168,15 +1301,15 @@ TEST test_complex_expression_with_function_calls(void) {
     {.type = SEMICOLON_TOKEN}
   };
 
-  ASSERT_EQ(0, run_psa_tokens(tab, tokens, 34, &end_tok));
+  ASSERT_EQ(0, run_psa_tokens(env, tokens, 34, &end_tok));
   ASSERT_EQ(SEMICOLON_TOKEN, end_tok.type);
 
-  sym_table_free(tab);
+  destroy_test_env(env);
   PASS();
 }
 
 TEST test_complex_expression_late_semantic_failure(void) {
-  sym_table_t *tab = create_test_symtable();
+  Test_Env_t *env = create_test_env();
 
   /* Velký výraz validní až do samého konce, kde je sémantická chyba (INT && BOOL):
    * ((a + 10) * (b - 2.0) / 4.0 > 0.0) && (c || !d) && (a + 1);
@@ -1215,9 +1348,9 @@ TEST test_complex_expression_late_semantic_failure(void) {
     {.type = SEMICOLON_TOKEN}
   };
 
-  ASSERT_EQ(-1, run_psa_tokens(tab, tokens, 31, NULL));
+  ASSERT_EQ(-1, run_psa_tokens(env, tokens, 31, NULL));
 
-  sym_table_free(tab);
+  destroy_test_env(env);
   PASS();
 }
 
@@ -1242,12 +1375,12 @@ SUITE(psa_edge_cases_suite) {
   RUN_TEST(test_edge_precedence_and_associativity);
   RUN_TEST(test_edge_function_calls_in_expressions);
   RUN_TEST(test_edge_bool_literals_and_spec_fixes);
+  RUN_TEST(test_edge_scopes_and_shadowing);
 }
 
 SUITE(psa_integration_suite) {
   RUN_TEST(test_complex_arithmetic_expression);
   RUN_TEST(test_complex_boolean_condition_with_keywords);
-  RUN_TEST(test_complex_dynamic_any_expression);
   RUN_TEST(test_complex_expression_with_function_calls);
   RUN_TEST(test_complex_expression_late_semantic_failure);
 }
@@ -1299,4 +1432,3 @@ int main(int argc, char **argv) {
  * Podle již existujících testů
  * ============================================================================
  */
-

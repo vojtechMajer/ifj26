@@ -27,7 +27,7 @@ Token_t get_token(FILE *in, Data_buff_t *data_buff, NL_Options_t new_line_opt) {
     if (read_symbol == '\n') {
       indentation = 0;
       previous_new_line = true;
-      if(new_line_opt == NL_FORBIDDEN)
+      if (new_line_opt == NL_FORBIDDEN)
         return (Token_t){.type = INVALID_TOKEN};
     }
     if (read_symbol == ' ' && previous_new_line == true) {
@@ -37,7 +37,7 @@ Token_t get_token(FILE *in, Data_buff_t *data_buff, NL_Options_t new_line_opt) {
 
   if (read_symbol == EOF)
     return (Token_t){.type = EOF_TOKEN, .first_on_line = true};
-  if(NL_REQUIRED == true)
+  if (NL_REQUIRED == true)
     return (Token_t){.type = INVALID_TOKEN};
 
   bool first_on_line = previous_new_line;
@@ -67,19 +67,21 @@ Token_t get_token(FILE *in, Data_buff_t *data_buff, NL_Options_t new_line_opt) {
       Token_t token = token_create(curr_state, data_buff, new_line_read,
                                    indentation, first_on_line);
       data_buff->size = 0; // reset current lenght to zero, for future use
-      
-      if (token.type == COMMENT_NEW_LINE_TOKEN && new_line_opt == NL_FORBIDDEN)
-      {
+
+      if (token.type == COMMENT_NEW_LINE_TOKEN &&
+          new_line_opt == NL_FORBIDDEN) {
         return (Token_t){.type = INVALID_TOKEN};
-      }else if ((token.type == COMMENT_NEW_LINE_TOKEN && new_line_opt == NL_REQUIRED) || (token.type == COMMENT_NEW_LINE_TOKEN && new_line_opt == NL_OPTIONAL))
-      {
+      } else if ((token.type == COMMENT_NEW_LINE_TOKEN &&
+                  new_line_opt == NL_REQUIRED) ||
+                 (token.type == COMMENT_NEW_LINE_TOKEN &&
+                  new_line_opt == NL_OPTIONAL)) {
         Token_t token;
-        if((token = get_token(in, data_buff, new_line_opt)).type == INVALID_TOKEN)
+        if ((token = get_token(in, data_buff, new_line_opt)).type ==
+            INVALID_TOKEN)
           return (Token_t){.type = INVALID_TOKEN};
-        else 
+        else
           return token;
       }
-      
 
       if (is_state_final(curr_state))
         return token;

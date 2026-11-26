@@ -113,11 +113,10 @@ sym_type_t psa_eval_expression_type(Token_Type_t op, sym_type_t left_type,
 
   case EQUALS_TOKEN:
   case NOT_EQUALS_TOKEN:
-  // ANY is for testing only
-    if (right_type == UNSET || right_type == UNSET)
-      return FAILED;
-    if ((psa_is_numeric_type(left_type) && psa_is_numeric_type(right_type) )||
-        (left_type == right_type) || (left_type == ANY || right_type == ANY)) {
+    if ((psa_is_numeric_type(left_type) && psa_is_numeric_type(right_type)) ||
+        (left_type == STRING && right_type == STRING) ||
+        (left_type == BOOL && right_type == BOOL) ||
+        (left_type == UNIT && right_type == UNIT)) {
       return BOOL;
     } else
       return FAILED;
@@ -198,7 +197,8 @@ int psa_insert_handle_start(Stack_t *stack, int terminal_index,
   return 0;
 }
 
-int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code) {
+int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
+               Parser_t *parser) {
   int expression_start_index = -1;
   // find first < start of expression
   for (int i = stack->top - 1; i >= 0; i--) {
@@ -214,13 +214,13 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code) {
   // reduction size
   // 0 1 2 3 4
   // < E + E > -> 3 = (4-1) - 0
-  int rhs_len = (stack->top - 1) - expression_start_index;
+  int reduction_size = (stack->top - 1) - expression_start_index;
 
   // type of non-terminal E e.g. 4 + 4 -> E(INT) + E(INT) -> E(INT)
   sym_type_t result_type = FAILED;
 
-  if (rhs_len == 1) {
-    // Pravidlo: E -> id | int | double | string | ()
+  if (reduction_size == 1) {
+    // Pravidlo: E -> id | int | double | string | () | bool
     Stack_Item_t *operand_sym = &stack->data[expression_start_index + 1];
     if (operand_sym->symbol_type != PSA_TERMINAL)
       return -1;
@@ -244,32 +244,40 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code) {
       break;
 
     case IDENTIFIER_TOKEN: {
-      const char *id_name = operand_sym->data.token.data.string.data;
+      char *id_name = operand_sym->data.token.data.string.data;
       if (id_name == NULL)
         return -1;
 
-      unsigned int key = sym_lookup(sym_table, id_name);
-      if (!is_key_valid(sym_table, key)) {
-        *code = UNDEFINED_ERR;
-        return -1;
-      } // Undeclared identificator
-      if (psa_is_bool_literal(sym_table, key) >= 1) {
+      unsigned int key_bool = sym_lookup(sym_table, id_name);
+      if (psa_is_bool_literal(sym_table, key_bool) >= 1) {
         result_type = BOOL;
         token_free(operand_sym->data.token);
         operand_sym->data.token.data.string.data = NULL;
         operand_sym->data.token.type = INVALID_TOKEN;
         break;
       }
-      if (sym_get_arg_count(sym_table, key) != -1)
-        return -1; // function call --> return to parser i guess
-      if (!sym_get_initilized(sym_table, key)) {
+
+
+      unsigned int key_id = find_sym_in_scope(parser, sym_table, id_name);
+      if (!is_key_valid(sym_table, key_id)) {
+        *code = UNDEFINED_ERR;
+        return -1;
+      } // Undeclared identificator
+      
+      if (sym_get_arg_count(sym_table, key_id) != -1) {
+        *code = LEX_ERR;
+        return -1;
+      } // identifier is in fact a function missing () 
+      if (!sym_get_initilized(sym_table, key_id)) {
         *code = UNDEFINED_ERR;
         return -1;
       } // uninitialized variable
 
-      result_type = sym_get_type_t(sym_table, key);
-      if (result_type == FAILED || result_type == KEYWORD)
+      result_type = sym_get_type_t(sym_table, key_id);
+      if (result_type == FAILED){
+        *code = TYPE_ERR;
         return -1;
+      }
 
       token_free(operand_sym->data.token);
       break;
@@ -278,7 +286,7 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code) {
     default:
       return -1;
     }
-  } else if (rhs_len == 2) {
+  } else if (reduction_size == 2) {
     // Rule: E -> -E | !E
     Stack_Item_t *operation_sym =
         &stack->data[expression_start_index + 1]; // operation ! or -
@@ -308,7 +316,7 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code) {
     } else {
       return -1;
     }
-  } else if (rhs_len == 3) {
+  } else if (reduction_size == 3) {
     //           || E op E          ||  ( E )
     // symbol 1. || non-terminal E  ||  (
     // symbol 2. || op terminal     ||  non terminal E
@@ -328,8 +336,8 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code) {
                second_sym->symbol_type == PSA_TERMINAL &&
                third_sym->symbol_type == PSA_NON_TERMINAL) {
       // Rule: E -> E op E
-      PT_Index_t op_index = psa_token_to_ptable_index(&second_sym->data.token,
-                                                      sym_table, false, 1);
+      PT_Index_t op_index = psa_token_to_ptable_index(
+          &second_sym->data.token, parser, sym_table, false, 1);
       if (op_index < PT_AND || op_index > PT_NEQ || op_index == PT_UNARY_NOT)
         return -1;
 
@@ -354,7 +362,7 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code) {
                         code);
 }
 
-PT_Index_t psa_token_to_ptable_index(const Token_t *token,
+PT_Index_t psa_token_to_ptable_index(const Token_t *token, Parser_t *parser,
                                      sym_table_t *sym_table, bool is_unary,
                                      int open_braces_count) {
   switch (token->type) {
@@ -389,17 +397,18 @@ PT_Index_t psa_token_to_ptable_index(const Token_t *token,
   case CLOSING_BRACE_TOKEN:
     return (open_braces_count > 0) ? PT_CLOSING_BRACE : PT_DOLLAR;
 
-  case IDENTIFIER_TOKEN:
-    // If keyword end expression
-    if (sym_table != NULL && token->data.string.data != NULL) {
-      unsigned int key = sym_lookup(sym_table, token->data.string.data);
-      if (is_key_valid(sym_table, key) &&
-          sym_get_type_t(sym_table, key) == KEYWORD &&
-          psa_is_bool_literal(sym_table, key) == -1) {
-        return PT_DOLLAR; // end of expression
-      }
+  case IDENTIFIER_TOKEN: {
+    // If keyword ends expression
+    unsigned int key = sym_lookup(sym_table, token->data.string.data);
+    // token is identifier but not true or false then error
+    // 4+4 + if -> end expression
+    if (is_key_valid(sym_table, key) &&
+        sym_get_type_t(sym_table, key) == KEYWORD &&
+        psa_is_bool_literal(sym_table, key) == -1) {
+      return PT_DOLLAR; // end of expression
     }
     return PT_OPERAND;
+  }
 
   case INTEGER_TOKEN:
   case DOUBLE_TOKEN:
@@ -450,8 +459,8 @@ int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,
     PT_Index_t row =
         (top_terminal.symbol_type == PSA_DOLLAR)
             ? PT_DOLLAR
-            : psa_token_to_ptable_index(&top_terminal.data.token, sym_table,
-                                        is_stack_term_unary, 1);
+            : psa_token_to_ptable_index(&top_terminal.data.token, parser,
+                                        sym_table, is_stack_term_unary, 1);
 
     // if top symbol is terminal then its binary
     // ''-E then unary | 'E'- then binary
@@ -459,7 +468,7 @@ int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,
         stack.data[stack.top - 1].symbol_type != PSA_NON_TERMINAL;
 
     PT_Index_t col =
-        psa_token_to_ptable_index(&parser->current_token, sym_table,
+        psa_token_to_ptable_index(&parser->current_token, parser, sym_table,
                                   is_curr_token_unary, open_braces_count);
 
     switch (precedence_table[row][col]) {
@@ -478,6 +487,7 @@ int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,
       break;
 
     case PTE_LESSER:
+
       // reduces function call directly to E
       if (parser->current_token.type == IDENTIFIER_TOKEN &&
           parser->current_token.data.string.data != NULL) {
@@ -499,8 +509,8 @@ int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,
 
           if (psa_stack_push(&stack,
                              (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
-                                            .data.expr_type = func_ret_type}, &parser->return_code) ==
-              -1) {
+                                            .data.expr_type = func_ret_type},
+                             &parser->return_code) == -1) {
             return psa_error_cleanup(&stack, &parser->current_token);
           }
           break;
@@ -525,7 +535,7 @@ int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,
       break;
 
     case PTE_GREATER:
-      if (psa_reduce(&stack, sym_table, &parser->return_code) < 0)
+      if (psa_reduce(&stack, sym_table, &parser->return_code, parser) < 0)
         return psa_error_cleanup(&stack, &parser->current_token);
       break;
 
@@ -650,7 +660,8 @@ int psa_parse_function_call(Parser_t *parser, Data_buff_t *data_buff,
   return 0;
 }
 
-int psa_is_bool_literal(sym_table_t *sym_table, unsigned int key) {
+int psa_is_bool_literal(sym_table_t *sym_table,
+                        unsigned int key) {
   if (!is_key_valid(sym_table, key)) {
     return -1;
   }

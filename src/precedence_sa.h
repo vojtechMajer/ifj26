@@ -113,13 +113,15 @@ int psa_insert_handle_start(Stack_t *stack, int terminal_index, Return_Code_t *c
  * @brief Maps token to row/column index in the precedence table
  *
  * @param token token from scanner
+ * @param parser Initialized parser
  * @param sym_table symbol table for distinguishing keywords from identifiers
  * @param is_unary distinguishes unary minus from binary minus
  * @param open_braces_count number of currently unclosed '(' inside the expression
  * @return PT_Index_t index into precedence table
  */
-PT_Index_t psa_token_to_ptable_index(const Token_t *token, sym_table_t *sym_table,
-                                 bool is_unary, int open_braces_count);
+PT_Index_t psa_token_to_ptable_index(const Token_t *token, Parser_t* parser,
+                                     sym_table_t *sym_table, bool is_unary,
+                                     int open_braces_count);
 
 /**
  * @brief Implementation of precedence syntax and semantic analysis for expressions
@@ -139,9 +141,10 @@ int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table, sym_ty
  * @param stack
  * @param sym_table symbol table for identifier lookup
  * @param code pointer to the location to store the error code in
+ * @param parser initialized parser
  * @return int 0 on success, -1 on syntax or type error
  */
-int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code);
+int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code, Parser_t* parser);
 
 /**
  * @brief is numeric
@@ -194,7 +197,7 @@ int psa_parse_function_call(Parser_t *parser, Data_buff_t *data_buff,
  * @param key symbol key returned by sym_lookup
  * @return -1 1 true 2 false
  */
-int psa_is_bool_literal(sym_table_t *sym_table, unsigned int key);
-
+int psa_is_bool_literal(sym_table_t *sym_table,
+                        unsigned int key);
 
 #endif // __PRECEDENCE_SA_H__
