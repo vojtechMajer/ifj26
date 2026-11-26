@@ -22,7 +22,7 @@ $(BIN): $(OBJS)
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
-test: $(BIN) test_scanner test_parser
+test: $(BIN) test_scanner test_parser test_codegen
 
 test_scanner: $(BIN)
 	$(CC) -g -Wall -Werror -pedantic tests/fsm_lexical_units.c src/fsm.o  -o ./tests/fsm_test
@@ -31,9 +31,6 @@ test_scanner: $(BIN)
 	$(CC) -g -Wall -Werror -pedantic tests/scanner_tests.c src/scanner.o  src/fsm.o -o ./tests/scanner_tests
 	./tests/scanner_tests -v 3 | ./tests/greenest
 	rm ./tests/scanner_tests
-	$(CC) -g -std=c11 -Wall -Wextra -Werror -Wpedantic -Isrc src/ir.c src/codegen.c tests/test_codegen.c -o ./tests/test_codegen
-	./tests/test_codegen
-	rm ./tests/test_codegen
 
 test_parser: $(BIN)
 	$(CC) -g -std=c11 -Wall -Werror -Wpedantic -MMD -MP -c tests/parser_tests.c -o tests/parser_tests.o
@@ -44,6 +41,12 @@ test_parser: $(BIN)
 	$(CC) -std=c11 -Wall -Wextra -pedantic tests/psa_tests.c ./src/precedence_sa.o ./src/parser.o ./src/symtable.o ./src/helpful_structures.o -o ./tests/test_psa
 	./tests/test_psa -v 3 | ./tests/greenest
 	rm ./tests/test_psa
+
+test_codegen: $(BIN)
+	$(CC) -g -std=c11 -Wall -Wextra -Werror -Wpedantic -Isrc src/ir.c src/codegen.c tests/test_codegen.c -o ./tests/test_codegen
+	./tests/test_codegen
+	rm ./tests/test_codegen
+
 clean:
 	rm -f $(OBJS) $(BIN) $(DEPS)
 

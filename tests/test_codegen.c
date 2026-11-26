@@ -238,6 +238,11 @@ static void tests_instructions(void)
     test_instr("RETURN bez hodnoty", I_RETURN, n, n, n,
                "POPFRAME\n"
                "RETURN\n");
+    test_instr("JUMPIFTRUE", I_JUMPIFTRUE, opr_label(4), t1, n,
+               "JUMPIFEQ $L4 LF@$t1 bool@true\n");
+    test_instr("AND", I_AND, t1, x, y, "AND LF@$t1 LF@x$1 LF@y$1\n");
+    test_instr("OR", I_OR, t1, x, y, "OR LF@$t1 LF@x$1 LF@y$1\n");
+    test_instr("EXIT", I_EXIT, n, opr_int(40), n, "EXIT int@40\n");
 }
 
 /* --------------------------------------------------------------------------
@@ -540,6 +545,19 @@ static void tests_program(void)
           "MOVE GF@%ret LF@f\n"
           "POPFRAME\n"
           "RETURN\n"
+          "LABEL $readBoolean\n"
+          "CREATEFRAME\n"
+          "PUSHFRAME\n"
+          "DEFVAR LF@b\n"
+          "DEFVAR LF@t\n"
+          "READ LF@b bool\n"
+          "TYPE LF@t LF@b\n"
+          "JUMPIFNEQ $readBoolean$end LF@t string@nil\n"
+          "MOVE LF@b bool@false\n"
+          "LABEL $readBoolean$end\n"
+          "MOVE GF@%ret LF@b\n"
+          "POPFRAME\n"
+          "RETURN\n"
           "LABEL $strLength\n"
           "CREATEFRAME\n"
           "PUSHFRAME\n"
@@ -581,6 +599,7 @@ static void tests_program(void)
           "JUMPIFEQ $toStr$int LF@t string@int\n"
           "JUMPIFEQ $toStr$float LF@t string@float\n"
           "JUMPIFEQ $toStr$nil LF@t string@nil\n"
+          "JUMPIFEQ $toStr$bool LF@t string@bool\n"
           "MOVE LF@r LF@a\n"
           "JUMP $toStr$end\n"
           "LABEL $toStr$int\n"
@@ -591,6 +610,11 @@ static void tests_program(void)
           "JUMP $toStr$end\n"
           "LABEL $toStr$nil\n"
           "MOVE LF@r string@()\n"
+          "JUMP $toStr$end\n"
+          "LABEL $toStr$bool\n"
+          "MOVE LF@r string@false\n"
+          "JUMPIFEQ $toStr$end LF@a bool@false\n"
+          "MOVE LF@r string@true\n"
           "LABEL $toStr$end\n"
           "MOVE GF@%ret LF@r\n"
           "POPFRAME\n"

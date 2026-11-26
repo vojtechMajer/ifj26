@@ -1,7 +1,7 @@
 /**
  * @file codegen.c
  * @author Idris Hradecký
- * @brief generator kodu
+ * @brief code generation
  * 
  */
 
@@ -11,7 +11,7 @@
 
 #define MAX_SEEN 256
 
-static void emit1(FILE *out, char *name, Operand d) //emit1-3 - pomocne funkcie pre gen_instr
+static void emit1(FILE *out, char *name, Operand d) //emit1-3 - helper functions for gen_instr
 {
     fprintf(out, "%s ", name);
     operand_print(out, d);
@@ -39,9 +39,9 @@ static void emit3(FILE *out, char *name, Operand d, Operand a, Operand b)
     fprintf(out, "\n");
 }
 
-static bool is_builtin(const char *name)         // pomocna funkcia na OPR_FUNC, zistuje ci je funkcia jedna zo vstavanych
+static bool is_builtin(const char *name)         // helper function for OPR_FUNC, checks whether the function is a built-in one
 {
-    static char *names[] = {"print", "readLine", "readInt", "readDouble", "toStr", "toInt", "strLength", "subStr", "ord", "chr"};
+    static char *names[] = {"print", "readLine", "readInt", "readDouble", "toStr", "toInt", "readBoolean", "strLength", "subStr", "ord", "chr"};
     for(int i = 0; i < (int)(sizeof(names) / sizeof(names[0])); i++)
     {
         if(strcmp(name, names[i]) == 0)
@@ -123,6 +123,23 @@ static void gen_builtins_readDouble(FILE *out)
     fprintf(out, "RETURN\n");
 }
 
+static void gen_builtins_readBoolean(FILE *out)
+{
+    fprintf(out, "LABEL $readBoolean\n");
+    fprintf(out, "CREATEFRAME\n");
+    fprintf(out, "PUSHFRAME\n");
+    fprintf(out, "DEFVAR LF@b\n");
+    fprintf(out, "DEFVAR LF@t\n");
+    fprintf(out, "READ LF@b bool\n");
+    fprintf(out, "TYPE LF@t LF@b\n");
+    fprintf(out, "JUMPIFNEQ $readBoolean$end LF@t string@nil\n");
+    fprintf(out, "MOVE LF@b bool@false\n");
+    fprintf(out, "LABEL $readBoolean$end\n");
+    fprintf(out, "MOVE GF@%%ret LF@b\n");
+    fprintf(out, "POPFRAME\n");
+    fprintf(out, "RETURN\n");
+}
+
 static void gen_builtins_strLength(FILE *out)
 {
     fprintf(out, "LABEL $strLength\n");
@@ -178,17 +195,28 @@ static void gen_builtins_toStr(FILE *out)
     fprintf(out, "JUMPIFEQ $toStr$int LF@t string@int\n");
     fprintf(out, "JUMPIFEQ $toStr$float LF@t string@float\n");
     fprintf(out, "JUMPIFEQ $toStr$nil LF@t string@nil\n");
+    fprintf(out, "JUMPIFEQ $toStr$bool LF@t string@bool\n");
     fprintf(out, "MOVE LF@r LF@a\n");
     fprintf(out, "JUMP $toStr$end\n");
+
     fprintf(out, "LABEL $toStr$int\n");
     fprintf(out, "INT2STR LF@r LF@a\n");
     fprintf(out, "JUMP $toStr$end\n");
+
     fprintf(out, "LABEL $toStr$float\n");
     fprintf(out, "FLOAT2STR LF@r LF@a\n");
     fprintf(out, "JUMP $toStr$end\n");
+
     fprintf(out, "LABEL $toStr$nil\n");
     fprintf(out, "MOVE LF@r string@()\n");
+    fprintf(out, "JUMP $toStr$end\n");
+
+    fprintf(out, "LABEL $toStr$bool\n");
+    fprintf(out, "MOVE LF@r string@false\n");
+    fprintf(out, "JUMPIFEQ $toStr$end LF@a bool@false\n");
+    fprintf(out, "MOVE LF@r string@true\n");
     fprintf(out, "LABEL $toStr$end\n");
+
     fprintf(out, "MOVE GF@%%ret LF@r\n");
     fprintf(out, "POPFRAME\n");
     fprintf(out, "RETURN\n");
@@ -288,16 +316,16 @@ void operand_print(FILE *out, Operand o)
             break;
         case OPR_NONE:
             break;
-        case OPR_STR:                                                               // cyklus pre escape sekvenciu
+        case OPR_STR:                                                               // escape sequence loop
             fprintf(out, "string@");
-            for (const unsigned char *p = (const unsigned char *)o.v.s; *p; p++)    // prejde po znaku
+            for (const unsigned char *p = (const unsigned char *)o.v.s; *p; p++)    // goes through each character
             {
-                if (*p <= 32 ||                                                     // neviditelne znaky
-                    *p == 35 ||                                                     // #(komentar)
-                    *p == 92)                                                       // "\"
+                if (*p <= 32 ||                                                     // control characters and space
+                    *p == 35 ||                                                     // "#" comment
+                    *p == 92)                                                       // "\" 
                 {
-                    fprintf(out, "\\%03d", *p);                                     // vypise desiatkovo na 3 cifry
-                } else                                                              // napr 32(medzera) -> \032
+                    fprintf(out, "\\%03d", *p);                                     // prints as 3-digit decimal
+                } else                                                              // e.g. 32(space) -> \032
                 {
                     fputc(*p, out);
                 }
@@ -318,7 +346,7 @@ void operand_print(FILE *out, Operand o)
     }
 }
 
-typedef struct {                                                    // zapisuje premenne aby sa premenne nedefinovali dvakrat
+typedef struct {                                                    // tracks defined variables to avoid duplicates
     OperandKind kind;
     int id;
     const char *name;
@@ -341,9 +369,9 @@ static void def_once(FILE *out, Operand o, Seen *seen, int *count)  // define on
         {
             return;
         }
-        if(o.kind == OPR_VAR &&                         // operand je premenna z programu
-           strcmp(o.v.s, seen[i].name) == 0 &&          // rovnake meno
-           o.scope_id == seen[i].scope_id)              // su z rovnakeho bloku
+        if(o.kind == OPR_VAR &&                         // operand is a variable from program
+           strcmp(o.v.s, seen[i].name) == 0 &&          // same name
+           o.scope_id == seen[i].scope_id)              // same scope_id
         {
             return;
         }
@@ -438,8 +466,25 @@ void gen_instr(FILE *out, Instr *ins)
             operand_print(out, ins->a);
             fprintf(out, " bool@false\n");
             break;
+        
+        case  I_JUMPIFTRUE:
+            fprintf(out, "JUMPIFEQ ");
+            operand_print(out, ins->dst);
+            fprintf(out, " ");
+            operand_print(out, ins->a);
+            fprintf(out, " bool@true\n");
+            break;
+        
         case  I_NOT:
             emit2(out, "NOT", ins->dst, ins->a);
+            break;
+        
+        case  I_AND:
+            emit3(out, "AND", ins->dst, ins->a, ins->b);
+            break;
+        
+        case  I_OR:
+            emit3(out, "OR", ins->dst, ins->a, ins->b);
             break;
 
         case  I_LABEL:
@@ -475,6 +520,10 @@ void gen_instr(FILE *out, Instr *ins)
             fprintf(out, "POPFRAME\nRETURN\n");
             break;
         
+        case I_EXIT:
+            emit1(out, "EXIT", ins->a);
+            break;
+        
         default:
             fprintf(stderr, "codegen: unknown opcode %d\n", ins->op);
             break;
@@ -490,6 +539,8 @@ static void gen_builtins(FILE *out)
     gen_builtins_readInt(out);
 
     gen_builtins_readDouble(out);
+    
+    gen_builtins_readBoolean(out);
 
     gen_builtins_strLength(out);
 
@@ -507,9 +558,9 @@ static void gen_builtins(FILE *out)
 void gen_func(FILE *out, IrFunc *f)
 {
     fprintf(out, "LABEL %s\n", f->name);
-    fprintf(out, "CREATEFRAME\nPUSHFRAME\n");                       // vytvorí lokálny rámec LF
+    fprintf(out, "CREATEFRAME\nPUSHFRAME\n");                       // creates local frame LF
 
-    Seen seen[MAX_SEEN];                                            // pole seen zapisuje ktoré premenné už videl
+    Seen seen[MAX_SEEN];                                            // already defined variables
     int count = 0;
 
     for (int i = 0; i < f->param_count; i++)

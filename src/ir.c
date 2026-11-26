@@ -1,7 +1,7 @@
 /**
  * @file ir.c
  * @author Idris Hradecký
- * @brief vnútorná reprezentácia kódu(intermediate representation)
+ * @brief intermediate representation
  * 
  */
 
@@ -216,7 +216,7 @@ void ir_program_free(IrProgram *p)
 Operand opr_none(void)
 {
     Operand o;
-    memset(&o, 0, sizeof(o));             // vynuluje aj scope_id
+    memset(&o, 0, sizeof(o));             // zeros the whole struct, including scope_id
     o.kind = OPR_NONE;
     return o;
 }
