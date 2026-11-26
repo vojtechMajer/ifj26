@@ -259,24 +259,23 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
         break;
       }
 
-
       unsigned int key_id = find_sym_in_scope(parser, sym_table, id_name);
       if (!is_key_valid(sym_table, key_id)) {
         *code = UNDEFINED_ERR;
         return -1;
       } // Undeclared identificator
-      
+
       if (sym_get_arg_count(sym_table, key_id) != -1) {
         *code = LEX_ERR;
         return -1;
-      } // identifier is in fact a function missing () 
+      } // identifier is in fact a function missing ()
       if (!sym_get_initilized(sym_table, key_id)) {
         *code = UNDEFINED_ERR;
         return -1;
       } // uninitialized variable
 
       result_type = sym_get_type_t(sym_table, key_id);
-      if (result_type == FAILED){
+      if (result_type == FAILED) {
         *code = TYPE_ERR;
         return -1;
       }
@@ -669,8 +668,7 @@ int psa_parse_function_call(Parser_t *parser, Data_buff_t *data_buff,
   return 0;
 }
 
-int psa_is_bool_literal(sym_table_t *sym_table,
-                        unsigned int key) {
+int psa_is_bool_literal(sym_table_t *sym_table, unsigned int key) {
   if (!is_key_valid(sym_table, key)) {
     return -1;
   }

@@ -444,4 +444,12 @@ bool parse_commands(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_t
  */
 bool parse_block(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_table, FILE* input_stream);
 
+/**
+ * @brief Gets the id of the current scope
+ * 
+ * @param parser pointer to the parser structure to use for processing
+ * @returns id of the current scope, UINT_MAX if the scope stack is empty
+ */
+unsigned int get_current_scope_id(Parser_t* parser);
+
 #endif // __PARSER_H__

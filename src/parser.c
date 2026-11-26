@@ -77,7 +77,7 @@ bool init_parser(Parser_t *parser, Data_buff_t *data_buff,
   parser->keyword_ids[TO_IDX] = sym_lookup(sym_table, "to");
   parser->keyword_ids[UNTIL_IDX] = sym_lookup(sym_table, "until");
   parser->keyword_ids[BY_IDX] = sym_lookup(sym_table, "by");
-  
+
   parser->keyword_ids[MAIN_IDX] = sym_insert(sym_table, "@main");
   sym_set_type_t(sym_table, parser->keyword_ids[MAIN_IDX], KEYWORD);
 
@@ -122,9 +122,9 @@ bool scope_enter(Parser_t *parser, bool is_indented) {
     set_parser_return_code(parser, INTERNAL_ERR);
     return false;
   }
-  scope->keys = malloc(MAG_MAX_SIZE *
-                       sizeof(unsigned int)); // allocate space for MAG_MAX_SIZE
-                                              // keys then expand if necessary
+  // allocate space for MAG_MAX_SIZE
+  // keys then expand if necessary
+  scope->keys = malloc(MAG_MAX_SIZE * sizeof(unsigned int));
   if (scope->keys == NULL) {
     set_parser_return_code(parser, INTERNAL_ERR);
     return false;
@@ -132,17 +132,17 @@ bool scope_enter(Parser_t *parser, bool is_indented) {
   scope->count = 0;
   scope->indentation = parser->current_token.indentation;
   scope->is_indented = (is_indented && parser->current_token.first_on_line);
-  scope->id =
-      parser
-          ->next_scope_id++; // since this is the next scope, set its id to the
-                             // one stored in the parser and increment it there
+  // since this is the next scope, set its id to the
+  // one stored in the parser and increment it there
+  scope->id = parser->next_scope_id++;
 
   Scope_t *parent_scope = stack_peek(&parser->scope_stack);
 
+  // current token is first on its line and its indentation
+  // isn't greater than the parent scope's -> error
   if (parser->current_token.first_on_line) {
     if (parser->current_token.indentation <= parent_scope->indentation) {
-      return false; // current token is first on its line and its indentation
-                    // isn't greater than the parent scope's -> error
+      return false;
     }
   }
 
@@ -217,6 +217,13 @@ unsigned int find_sym_in_scope(Parser_t *parser, sym_table_t *sym_table,
     }
   }
   return UINT_MAX;
+}
+unsigned int get_current_scope_id(Parser_t *parser) {
+  Scope_t *scope = stack_peek(&parser->scope_stack);
+  if (scope == NULL) {
+    return UINT_MAX;
+  }
+  return scope->id;
 }
 
 bool request_token(Token_t *token_addr, Return_Code_t *return_code,
@@ -369,15 +376,16 @@ bool parse_fun_def(Parser_t *parser, Data_buff_t *data_buff,
   }
   unsigned int current_string =
       sym_lookup(sym_table, parser->current_token.data.string.data);
+
+  // reject keyword function names
   for (int i = 0; i < KEYWORD_COUNT; i++) {
-    if (parser->keyword_ids[i] ==
-        current_string) { // reject keyword function names
+    if (parser->keyword_ids[i] == current_string) {
       return false;
     }
   }
+  // add function name to global scope
   if (!add_sym_to_scope(parser, sym_table,
-                        parser->current_token.data.string
-                            .data)) { // add function name to global scope
+                        parser->current_token.data.string.data)) {
     set_parser_return_code(parser, INTERNAL_ERR);
     return false;
   }
@@ -593,9 +601,9 @@ bool parse_type(Token_t *token, sym_table_t *sym_table, sym_type_t *type,
 }
 bool parse_optional_semicolon(Parser_t *parser, Data_buff_t *data_buff,
                               FILE *input_stream) {
-  while (parser->current_token.type ==
-         SEMICOLON_TOKEN) { // is recursive in the grammar but this loop
-                            // accomplishes the same thing
+  // is recursive in the grammar but this loop
+  // accomplishes the same thing
+  while (parser->current_token.type == SEMICOLON_TOKEN) {
     ADVANCE_TOKEN();
   }
   return true;
@@ -677,9 +685,8 @@ bool parse_var_declaration(Parser_t *parser, Data_buff_t *data_buff,
       } else {
         sym_set_constant(sym_table, key, 0);
       }
-      Scope_t *scope = stack_peek(&parser->scope_stack);
-      ir_emit(parser->current_func, I_MOVE, opr_var(var_name, scope->id),
-              opr_none(),
+      ir_emit(parser->current_func, I_MOVE,
+              opr_var(var_name, get_current_scope_id(parser)), opr_none(),
               opr_none()); // TODO: replace operand a with expression result
 
       return true;
