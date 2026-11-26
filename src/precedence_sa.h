@@ -195,9 +195,49 @@ int psa_parse_function_call(Parser_t *parser, Data_buff_t *data_buff,
  * @return -1 1 true 2 false
  */
 int psa_is_bool_literal(sym_table_t *sym_table, unsigned int key);
+/**
+ * @brief goes through all speculative functions , looking for match
+ *
+ * @param parser parser
+ * @param data_buff initialized data_buff(data_buff_init)
+ * @param sym_table symbol table
+ * @param input_stream input stream
+ * @param identifier name of speculative function
+ * @return if match found retuns pointer to it if not returns pointer to a new one
+ */
 sym_t *find_or_create_speculative_function(Parser_t *parser, sym_table_t *sym_table, const char *identifier);
+/**
+ * @brief Parses a function call inside an expression and saves its atributes
+ *
+ * @param parser parser
+ * @param data_buff initialized data_buff(data_buff_init)
+ * @param sym_table symbol table
+ * @param input_stream input stream
+ * @param tmp pointer of symble where data will be saved
+ * @return true if succsessful
+ */
 bool parse_speculative_arguments(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,FILE *input_stream, sym_t *tmp);
+/**
+ * @brief Validates a function call inside an expression with existing speculative function
+ *
+ * @param parser parser
+ * @param data_buff initialized data_buff(data_buff_init)
+ * @param sym_table symbol table
+ * @param input_stream input stream
+ * @param tmp pointer of symble where data will be saved
+ * @return true if they match
+ */
 bool validate_speculative_arguments(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,FILE *input_stream, sym_t *tmp);
+/**
+ * @brief saves and validates functions yet to be defined
+ *
+ * @param parser parser
+ * @param data_buff initialized data_buff(data_buff_init)
+ * @param sym_table symbol table
+ * @param input_stream input stream
+ * @param ret_type output parameter for the function's return type
+ * @return -1 if failed 
+ */
 int psa_speculative_function(Parser_t *parser, Data_buff_t *data_buff,
                             sym_table_t *sym_table, FILE *input_stream,
                             sym_type_t *ret_type);

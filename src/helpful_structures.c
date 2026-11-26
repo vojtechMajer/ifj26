@@ -1,6 +1,11 @@
 #include "helpful_structures.h"
 #include <stdio.h>
 #include <stdlib.h>
+
+/**
+ * Author: Jan Rojíček
+ * This file implements functions for double linked list and stack
+ */
 void init_stack(stack_t *s) { s->top = -1; }
 
 char is_stack_full(stack_t *s) { return s->top == MAG_MAX_SIZE - 1; }
