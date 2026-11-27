@@ -26,7 +26,21 @@ Token_t get_token(FILE *in, Data_buff_t *data_buff, NL_Options_t new_line_opt) {
   if (mock_tokens == NULL || mock_token_idx >= mock_tokens_count) {
     return (Token_t){.type = EOF_TOKEN};
   }
-  return mock_tokens[mock_token_idx++];
+  /**
+   * fix made by Claude Opus 5.5 with prompt "the psa tests now result in aborted (core dumped). find the reason and report it along with the fix"
+   */
+  Token_t tok = mock_tokens[mock_token_idx++];
+  /* the real scanner hands out heap strings, PSA takes ownership of them */
+  if ((tok.type == IDENTIFIER_TOKEN || tok.type == STRING_TOKEN) &&
+      tok.data.string.data != NULL) {
+    size_t len = strlen(tok.data.string.data) + 1;
+    char *copy = malloc(len);
+    if (copy != NULL) {
+      memcpy(copy, tok.data.string.data, len);
+    }
+    tok.data.string.data = copy;
+  }
+  return tok;
 }
 
 void token_free(Token_t token) {
