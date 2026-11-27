@@ -10,18 +10,15 @@
 #include "ir.h"
 
 
-IrFunc *ir_func_new(const char *name)
-{
+IrFunc *ir_func_new(const char *name) {
     IrFunc *f = malloc(sizeof(IrFunc));
-    if(f == NULL)
-    {
+    if(f == NULL) {
         return NULL;
     }
     
     size_t len = strlen(name);
     char *copy = malloc(len+1);
-    if (copy == NULL)
-    {
+    if (copy == NULL) {
         free(f);
         return NULL;
     }
@@ -37,22 +34,18 @@ IrFunc *ir_func_new(const char *name)
     return f;
 }
 
-static bool has_str(Operand *o)
-{
+static bool has_str(Operand *o) {
     return o->kind == OPR_VAR || o->kind == OPR_STR || o->kind == OPR_FUNC;
 }
 
-static int copy_operand_str(Operand *o)
-{
-    if(!has_str(o))
-    {
+static int copy_operand_str(Operand *o) {
+    if(!has_str(o)) {
         return 0;
     }
 
     size_t len = strlen(o->v.s);
     char *copy = malloc(len+1);
-    if(copy == NULL)
-    {
+    if(copy == NULL) {
         return 1;
     }
 
@@ -61,19 +54,15 @@ static int copy_operand_str(Operand *o)
     return 0;
 }
 
-static void free_str(Operand *o)
-{
-    if(has_str(o))
-    {
+static void free_str(Operand *o) {
+    if(has_str(o)) {
         free((char *)o->v.s);
     }
 }
 
-Instr *ir_emit(IrFunc *f, Opcode op, Operand dst, Operand a, Operand b)
-{
+Instr *ir_emit(IrFunc *f, Opcode op, Operand dst, Operand a, Operand b) {
     Instr *ins = malloc(sizeof(Instr));
-    if (ins == NULL)
-    {
+    if (ins == NULL) {
         return NULL;
     }
 
@@ -82,21 +71,18 @@ Instr *ir_emit(IrFunc *f, Opcode op, Operand dst, Operand a, Operand b)
     ins->a = a;
     ins->b = b;
 
-    if(copy_operand_str(&ins->dst) != 0)
-    {
+    if(copy_operand_str(&ins->dst) != 0) {
         free(ins);
         return NULL;
     }
 
-    if(copy_operand_str(&ins->a) != 0)
-    {
+    if(copy_operand_str(&ins->a) != 0) {
         free_str(&ins->dst);
         free(ins);
         return NULL;
     }
 
-    if(copy_operand_str(&ins->b) != 0)
-    {
+    if(copy_operand_str(&ins->b) != 0) {
         free_str(&ins->a);
         free_str(&ins->dst);
         free(ins);
@@ -105,12 +91,10 @@ Instr *ir_emit(IrFunc *f, Opcode op, Operand dst, Operand a, Operand b)
 
     ins->next = NULL;
 
-    if(f->head == NULL)
-    {
+    if(f->head == NULL) {
         f->head = ins;
         f->tail = ins;
-    } else
-    {
+    } else {
         f->tail->next = ins;
         f->tail = ins;
     }
@@ -118,11 +102,9 @@ Instr *ir_emit(IrFunc *f, Opcode op, Operand dst, Operand a, Operand b)
     return ins;
 }
 
-int ir_func_add_param(IrFunc *f, const char *name)
-{
+int ir_func_add_param(IrFunc *f, const char *name) {
     const char **tmp = realloc(f->params, (f->param_count +1) * sizeof(const char*));
-    if(tmp == NULL)
-    {
+    if(tmp == NULL) {
         return 1;
     }
     
@@ -130,8 +112,7 @@ int ir_func_add_param(IrFunc *f, const char *name)
 
     size_t len = strlen(name);
     char *copy= malloc(len+1);
-    if(copy == NULL)
-    {
+    if(copy == NULL) {
         return 1;
     }
     memcpy(copy, name, len+1);
@@ -142,16 +123,13 @@ int ir_func_add_param(IrFunc *f, const char *name)
     return 0;
 }
 
-void ir_func_free(IrFunc *f)
-{
-    if(f == NULL)
-    {
+void ir_func_free(IrFunc *f) {
+    if(f == NULL) {
         return;
     }
 
     Instr *cur = f->head;                // current
-    while (cur != NULL)
-    {
+    while (cur != NULL) {
         Instr *next = cur->next;
         free_str(&cur->dst);
         free_str(&cur->a);
@@ -160,8 +138,7 @@ void ir_func_free(IrFunc *f)
         cur = next;
     }
 
-    for(int i = 0; i < f->param_count; i++)
-    {
+    for(int i = 0; i < f->param_count; i++) {
         free((char*)f->params[i]);
     }
 
@@ -171,11 +148,9 @@ void ir_func_free(IrFunc *f)
     free(f);
 }
 
-IrProgram *ir_program_new(void)
-{
+IrProgram *ir_program_new(void) {
     IrProgram *p = malloc(sizeof(IrProgram));
-    if(p == NULL)
-    {
+    if(p == NULL) {
         return NULL;
     }
     
@@ -185,11 +160,9 @@ IrProgram *ir_program_new(void)
     return p;
 }
 
-int ir_program_add_func(IrProgram *p, IrFunc *f)
-{
+int ir_program_add_func(IrProgram *p, IrFunc *f) {
     IrFunc **tmp = realloc(p->funcs, (p->count+1)* sizeof(IrFunc *));
-    if(tmp == NULL)
-    {
+    if(tmp == NULL) {
         return 1;
     }
     p->funcs = tmp;
@@ -199,30 +172,25 @@ int ir_program_add_func(IrProgram *p, IrFunc *f)
     return 0;
 }
 
-void ir_program_free(IrProgram *p)
-{
-    if(p == NULL)
-    {
+void ir_program_free(IrProgram *p) {
+    if(p == NULL) {
         return;
     }
-    for(int i = 0; i<p->count;i++)
-    {
+    for(int i = 0; i<p->count;i++) {
         ir_func_free(p->funcs[i]);
     }
     free(p->funcs);
     free(p);
 }
 
-Operand opr_none(void)
-{
+Operand opr_none(void) {
     Operand o;
     memset(&o, 0, sizeof(o));             // zeros the whole struct, including scope_id
     o.kind = OPR_NONE;
     return o;
 }
 
-Operand opr_int(int64_t value)
-{
+Operand opr_int(int64_t value) {
     Operand o;
     memset(&o, 0, sizeof(o));   
     o.kind = OPR_INT;
@@ -230,8 +198,7 @@ Operand opr_int(int64_t value)
     return o;
 }
 
-Operand opr_float(double value)
-{
+Operand opr_float(double value) {
     Operand o;
     memset(&o, 0, sizeof(o));   
     o.kind = OPR_FLOAT;
@@ -239,8 +206,7 @@ Operand opr_float(double value)
     return o;
 }
 
-Operand opr_bool(bool value)
-{
+Operand opr_bool(bool value) {
     Operand o;
     memset(&o, 0, sizeof(o));   
     o.kind = OPR_BOOL;
@@ -248,16 +214,14 @@ Operand opr_bool(bool value)
     return o;
 }
 
-Operand opr_nil(void)
-{
+Operand opr_nil(void) {
     Operand o;
     memset(&o, 0, sizeof(o));   
     o.kind = OPR_NIL;
     return o;
 }
 
-Operand opr_str(const char *s)
-{
+Operand opr_str(const char *s) {
     Operand o;
     memset(&o, 0, sizeof(o));   
     o.kind = OPR_STR;
@@ -265,8 +229,7 @@ Operand opr_str(const char *s)
     return o;
 }
 
-Operand opr_func(const char *name)
-{
+Operand opr_func(const char *name) {
     Operand o;
     memset(&o, 0, sizeof(o));   
     o.kind = OPR_FUNC;
@@ -274,8 +237,7 @@ Operand opr_func(const char *name)
     return o;
 }
 
-Operand opr_var(const char *name, int scope_id)
-{
+Operand opr_var(const char *name, int scope_id) {
     Operand o;
     memset(&o, 0, sizeof(o));   
     o.kind = OPR_VAR;
@@ -284,8 +246,7 @@ Operand opr_var(const char *name, int scope_id)
     return o;
 }
 
-Operand opr_temp(int id)
-{
+Operand opr_temp(int id) {
     Operand o;
     memset(&o, 0, sizeof(o));   
     o.kind = OPR_TEMP;
@@ -293,8 +254,7 @@ Operand opr_temp(int id)
     return o;
 }
 
-Operand opr_label(int id)
-{
+Operand opr_label(int id) {
     Operand o;
     memset(&o, 0, sizeof(o));   
     o.kind = OPR_LABEL;
@@ -305,12 +265,11 @@ Operand opr_label(int id)
 static int temp_counter = 0;
 static int label_counter = 0;
 
-int ir_temp_new(void)
-{
+int ir_temp_new(void) {
     return ++temp_counter;
 }
 
-int ir_label_new(void)
-{
+int ir_label_new(void) {
+
     return ++label_counter;
 }

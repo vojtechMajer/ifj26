@@ -11,16 +11,14 @@
 
 #define MAX_SEEN 256
 
-static void emit1(FILE *out, char *name, Operand d) //emit1-3 - helper functions for gen_instr
-{
+static void emit1(FILE *out, char *name, Operand d) {//emit1-3 - helper functions for gen_instr
     fprintf(out, "%s ", name);
     operand_print(out, d);
     fprintf(out, "\n");
 }
 
 
-static void emit2(FILE *out, char *name, Operand d, Operand a)
-{
+static void emit2(FILE *out, char *name, Operand d, Operand a) {
     fprintf(out, "%s ", name);
     operand_print(out, d);
     fprintf(out, " ");
@@ -28,8 +26,7 @@ static void emit2(FILE *out, char *name, Operand d, Operand a)
     fprintf(out, "\n");
 }
 
-static void emit3(FILE *out, char *name, Operand d, Operand a, Operand b)
-{
+static void emit3(FILE *out, char *name, Operand d, Operand a, Operand b) {
     fprintf(out, "%s ", name);
     operand_print(out, d);
     fprintf(out, " ");
@@ -39,13 +36,10 @@ static void emit3(FILE *out, char *name, Operand d, Operand a, Operand b)
     fprintf(out, "\n");
 }
 
-static bool is_builtin(const char *name)         // helper function for OPR_FUNC, checks whether the function is a built-in one
-{
+static bool is_builtin(const char *name) {        // helper function for OPR_FUNC, checks whether the function is a built-in one
     static char *names[] = {"print", "readLine", "readInt", "readDouble", "toStr", "toInt", "readBoolean", "strLength", "subStr", "ord", "chr"};
-    for(int i = 0; i < (int)(sizeof(names) / sizeof(names[0])); i++)
-    {
-        if(strcmp(name, names[i]) == 0)
-        {
+    for(int i = 0; i < (int)(sizeof(names) / sizeof(names[0])); i++) {
+        if(strcmp(name, names[i]) == 0) {
             return true;
         }
     }
@@ -53,8 +47,7 @@ static bool is_builtin(const char *name)         // helper function for OPR_FUNC
     return false;
 }
 
-static void gen_builtins_readLine(FILE *out)
-{
+static void gen_builtins_readLine(FILE *out) {
     fprintf(out, "LABEL $readLine\n");
     fprintf(out, "CREATEFRAME\n");
     fprintf(out, "PUSHFRAME\n");
@@ -70,8 +63,7 @@ static void gen_builtins_readLine(FILE *out)
     fprintf(out, "RETURN\n");
 }
 
-static void gen_builtins_print(FILE *out)
-{
+static void gen_builtins_print(FILE *out) {
     fprintf(out, "LABEL $print\n");
     fprintf(out, "CREATEFRAME\n");
     fprintf(out, "PUSHFRAME\n");
@@ -89,8 +81,7 @@ static void gen_builtins_print(FILE *out)
     fprintf(out, "POPFRAME\nRETURN\n");
 }
 
-static void gen_builtins_readInt(FILE *out)
-{
+static void gen_builtins_readInt(FILE *out) {
     fprintf(out, "LABEL $readInt\n");
     fprintf(out, "CREATEFRAME\n");
     fprintf(out, "PUSHFRAME\n");
@@ -106,8 +97,7 @@ static void gen_builtins_readInt(FILE *out)
     fprintf(out, "RETURN\n");
 }
 
-static void gen_builtins_readDouble(FILE *out)
-{
+static void gen_builtins_readDouble(FILE *out) {
     fprintf(out, "LABEL $readDouble\n");
     fprintf(out, "CREATEFRAME\n");
     fprintf(out, "PUSHFRAME\n");
@@ -123,8 +113,7 @@ static void gen_builtins_readDouble(FILE *out)
     fprintf(out, "RETURN\n");
 }
 
-static void gen_builtins_readBoolean(FILE *out)
-{
+static void gen_builtins_readBoolean(FILE *out) {
     fprintf(out, "LABEL $readBoolean\n");
     fprintf(out, "CREATEFRAME\n");
     fprintf(out, "PUSHFRAME\n");
@@ -140,8 +129,7 @@ static void gen_builtins_readBoolean(FILE *out)
     fprintf(out, "RETURN\n");
 }
 
-static void gen_builtins_strLength(FILE *out)
-{
+static void gen_builtins_strLength(FILE *out) {
     fprintf(out, "LABEL $strLength\n");
     fprintf(out, "CREATEFRAME\n");
     fprintf(out, "PUSHFRAME\n");
@@ -154,8 +142,7 @@ static void gen_builtins_strLength(FILE *out)
     fprintf(out, "RETURN\n");
 }
 
-static void gen_builtins_toInt(FILE *out)
-{
+static void gen_builtins_toInt(FILE *out) {
     fprintf(out, "LABEL $toInt\n");
     fprintf(out, "CREATEFRAME\n");
     fprintf(out, "PUSHFRAME\n");
@@ -168,8 +155,7 @@ static void gen_builtins_toInt(FILE *out)
     fprintf(out, "RETURN\n");
 }
 
-static void gen_builtins_chr(FILE *out)
-{
+static void gen_builtins_chr(FILE *out) {
     fprintf(out, "LABEL $chr\n");
     fprintf(out, "CREATEFRAME\n");
     fprintf(out, "PUSHFRAME\n");
@@ -182,8 +168,7 @@ static void gen_builtins_chr(FILE *out)
     fprintf(out, "RETURN\n");
 }
 
-static void gen_builtins_toStr(FILE *out)
-{
+static void gen_builtins_toStr(FILE *out) {
     fprintf(out, "LABEL $toStr\n");
     fprintf(out, "CREATEFRAME\n");
     fprintf(out, "PUSHFRAME\n");
@@ -222,8 +207,7 @@ static void gen_builtins_toStr(FILE *out)
     fprintf(out, "RETURN\n");
 }
 
-static void gen_builtins_ord(FILE *out)
-{
+static void gen_builtins_ord(FILE *out) {
     fprintf(out, "LABEL $ord\n");
     fprintf(out, "CREATEFRAME\n");
     fprintf(out, "PUSHFRAME\n");
@@ -247,8 +231,7 @@ static void gen_builtins_ord(FILE *out)
     fprintf(out, "RETURN\n");
 }
 
-static void gen_builtins_subStr(FILE *out)
-{
+static void gen_builtins_subStr(FILE *out) {
     fprintf(out, "LABEL $subStr\n");
     fprintf(out, "CREATEFRAME\n");
     fprintf(out, "PUSHFRAME\n");
@@ -292,10 +275,8 @@ static void gen_builtins_subStr(FILE *out)
     fprintf(out, "RETURN\n");
 }
 
-void operand_print(FILE *out, Operand o)
-{
-    switch (o.kind)
-    {
+void operand_print(FILE *out, Operand o) {
+    switch (o.kind) {
         case OPR_INT:
             fprintf(out, "int@%lld", (long long)o.v.i); 
             break;
@@ -318,16 +299,13 @@ void operand_print(FILE *out, Operand o)
             break;
         case OPR_STR:                                                               // escape sequence loop
             fprintf(out, "string@");
-            for (const unsigned char *p = (const unsigned char *)o.v.s; *p; p++)    // goes through each character
-            {
+            for (const unsigned char *p = (const unsigned char *)o.v.s; *p; p++) {  // goes through each character
                 if (*p <= 32 ||                                                     // control characters and space
                     *p == 35 ||                                                     // "#" comment
-                    *p == 92)                                                       // "\" 
-                {
+                    *p == 92) {                                                     // "\" 
                     fprintf(out, "\\%03d", *p);                                     // prints as 3-digit decimal
-                } else                                                              // e.g. 32(space) -> \032
-                {
-                    fputc(*p, out);
+                } else {
+                    fputc(*p, out);                                                 // e.g. 32(space) -> \032
                 }
             }
             break;
@@ -335,8 +313,7 @@ void operand_print(FILE *out, Operand o)
             fprintf(out, "LF@%s$%d", o.v.s, o.scope_id);
             break;
         case OPR_FUNC:
-            if(is_builtin(o.v.s))
-            {
+            if(is_builtin(o.v.s)) {
                 fprintf(out, "$");
             }
             fprintf(out, "%s", o.v.s);
@@ -353,41 +330,32 @@ typedef struct {                                                    // tracks de
     int scope_id;
 } Seen;
 
-static void def_once(FILE *out, Operand o, Seen *seen, int *count)  // define once
-{
-    if(o.kind != OPR_VAR && o.kind != OPR_TEMP)
-    {
+static void def_once(FILE *out, Operand o, Seen *seen, int *count) {// define once
+    if(o.kind != OPR_VAR && o.kind != OPR_TEMP) {
         return;
     }
-    for(int i = 0; i < *count; i++)
-    {
-        if(seen[i].kind != o.kind)
-        {
+    for(int i = 0; i < *count; i++) {
+        if(seen[i].kind != o.kind) {
             continue;
         }
-        if (o.kind == OPR_TEMP && seen[i].id == o.v.id)
-        {
+        if (o.kind == OPR_TEMP && seen[i].id == o.v.id) {
             return;
         }
         if(o.kind == OPR_VAR &&                         // operand is a variable from program
            strcmp(o.v.s, seen[i].name) == 0 &&          // same name
-           o.scope_id == seen[i].scope_id)              // same scope_id
-        {
+           o.scope_id == seen[i].scope_id) {            // same scope_id
             return;
         }
 
     }
-    if (*count >= MAX_SEEN)
-    {
+    if (*count >= MAX_SEEN) {
         return;
     }
 
     seen[*count].kind = o.kind;
-    if(o.kind == OPR_TEMP)
-    {
+    if(o.kind == OPR_TEMP) {
         seen[*count].id = o.v.id;
-    } else
-    {
+    } else {
             seen[*count].name = o.v.s;
             seen[*count].scope_id = o.scope_id;
     }
@@ -396,10 +364,8 @@ static void def_once(FILE *out, Operand o, Seen *seen, int *count)  // define on
     emit1(out, "DEFVAR", o);
 }
 
-void gen_instr(FILE *out, Instr *ins)
-{
-    switch (ins->op)
-    {
+void gen_instr(FILE *out, Instr *ins) {
+    switch (ins->op) {
         case  I_MOVE:
             emit2(out, "MOVE", ins->dst, ins->a);
             break;
@@ -503,16 +469,14 @@ void gen_instr(FILE *out, Instr *ins)
             fprintf(out, "CALL ");
             operand_print(out, ins->a);
             fprintf(out, "\n");
-            if(ins->dst.kind != OPR_NONE)
-            {
+            if(ins->dst.kind != OPR_NONE) {
                 fprintf(out, "MOVE ");
                 operand_print(out, ins->dst);
                 fprintf(out, " GF@%%ret\n");
             }
             break;
         case  I_RETURN:
-            if (ins->a.kind != OPR_NONE)
-            {
+            if (ins->a.kind != OPR_NONE) {
                 fprintf(out, "MOVE GF@%%ret ");
                 operand_print(out, ins->a);
                 fprintf(out, "\n");
@@ -530,8 +494,7 @@ void gen_instr(FILE *out, Instr *ins)
     }
 }
 
-static void gen_builtins(FILE *out)
-{
+static void gen_builtins(FILE *out) {
     gen_builtins_print(out);
 
     gen_builtins_readLine(out);
@@ -555,50 +518,42 @@ static void gen_builtins(FILE *out)
     gen_builtins_subStr(out);
 }
 
-void gen_func(FILE *out, IrFunc *f)
-{
+void gen_func(FILE *out, IrFunc *f) {
     fprintf(out, "LABEL %s\n", f->name);
     fprintf(out, "CREATEFRAME\nPUSHFRAME\n");                       // creates local frame LF
 
     Seen seen[MAX_SEEN];                                            // already defined variables
     int count = 0;
 
-    for (int i = 0; i < f->param_count; i++)
-    {
+    for (int i = 0; i < f->param_count; i++) {
         def_once(out, opr_var(f->params[i], 1), seen, &count);
     }
-    for (int i = 0; i < f->param_count; i++)
-    {
+    for (int i = 0; i < f->param_count; i++) {
         emit1(out, "POPS", opr_var(f->params[i], 1));
     }
 
-    for (Instr *i = f->head; i != NULL; i = i->next)
-    {
+    for (Instr *i = f->head; i != NULL; i = i->next) {
         def_once(out, i->dst, seen, &count);
         def_once(out, i->a, seen, &count);
         def_once(out, i->b, seen, &count);
     }
-    for (Instr *i = f->head; i != NULL; i = i->next)
-    {
+    for (Instr *i = f->head; i != NULL; i = i->next) {
         gen_instr(out, i);
     }
 
-    if (f->tail == NULL || f->tail->op != I_RETURN)
-    {
+    if (f->tail == NULL || f->tail->op != I_RETURN) {
         fprintf(out, "MOVE GF@%%ret nil@nil\n");
         fprintf(out, "POPFRAME\nRETURN\n");
     }
 }
 
-void gen_program(FILE *out, IrProgram *p, char *main_name)
-{
+void gen_program(FILE *out, IrProgram *p, char *main_name) {
     fprintf(out, ".IFJcode26\n");
     fprintf(out, "DEFVAR GF@%%ret\n");
     fprintf(out, "CALL %s\n", main_name);
     fprintf(out, "EXIT int@0\n");
 
-    for (int i = 0; i < p->count; i++)
-    {
+    for (int i = 0; i < p->count; i++) {
         gen_func(out, p->funcs[i]);
     }
 
