@@ -7,8 +7,8 @@
 
 #include "precedence_sa.h"
 #include <limits.h>
-#include <string.h>
 #include <stdlib.h>
+#include <string.h>
 
 // The contents of this variable were filled using AI, consult the bottom of the
 // file for details
@@ -231,8 +231,10 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
   if (reduction_size == 1) {
     // Pravidlo: E -> id | int | double | string | () | bool
     Stack_Item_t *operand_sym = &stack->data[expression_start_index + 1];
-    if (operand_sym->symbol_type != PSA_TERMINAL)
+    if (operand_sym->symbol_type != PSA_TERMINAL) {
+      *code = SYNTAX_ERR;
       return -1;
+    }
 
     switch (operand_sym->data.token.type) {
     case INTEGER_TOKEN:
@@ -257,8 +259,10 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
 
     case IDENTIFIER_TOKEN: {
       char *id_name = operand_sym->data.token.data.string.data;
-      if (id_name == NULL)
+      if (id_name == NULL) {
+        *code = INTERNAL_ERR;
         return -1;
+      }
 
       unsigned int key_bool = sym_lookup(sym_table, id_name);
       int bool_lit;
@@ -272,8 +276,10 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
       }
 
       unsigned int var_scope;
-      // search in scope but also returns variables scope id, to create var (opr_var)
-      unsigned int key_id = find_sym_in_scope_i(parser, sym_table, id_name, &var_scope);
+      // search in scope but also returns variables scope id, to create var
+      // (opr_var)
+      unsigned int key_id =
+          find_sym_in_scope_i(parser, sym_table, id_name, &var_scope);
       if (!is_key_valid(sym_table, key_id)) {
         *code = UNDEFINED_ERR;
         return -1;
@@ -299,8 +305,10 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
       break;
     }
 
-    default:
+    default: {
+      *code = SYNTAX_ERR;
       return -1;
+    }
     }
   } else if (reduction_size == 2) {
     // Rule: E -> -E | !E
@@ -311,6 +319,7 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
 
     if (operation_sym->symbol_type != PSA_TERMINAL ||
         operand_sym->symbol_type != PSA_NON_TERMINAL) {
+      *code = SYNTAX_ERR;
       return -1;
     }
 
@@ -325,7 +334,7 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
       }
       result_type = operand_type;
       result_operand = opr_temp(ir_temp_new());
-      
+
       Operand zero = (operand_type == DOUBLE) ? opr_float(0.0) : opr_int(0);
       ir_emit(parser->current_func, I_SUB, result_operand, zero, op_a);
 
@@ -341,6 +350,7 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
       ir_emit(parser->current_func, I_NOT, result_operand, op_a, opr_none());
       psa_operand_free(&op_a);
     } else {
+      *code = SYNTAX_ERR;
       return -1;
     }
   } else if (reduction_size == 3) {
@@ -367,8 +377,10 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
       // Rule: E -> E op E
       PT_Index_t op_index = psa_token_to_ptable_index(
           &second_sym->data.token, parser, sym_table, false, 1);
-      if (op_index < PT_AND || op_index > PT_NEQ || op_index == PT_UNARY_NOT)
+      if (op_index < PT_AND || op_index > PT_NEQ || op_index == PT_UNARY_NOT) {
+        *code = SYNTAX_ERR;
         return -1;
+      }
 
       sym_type_t left_type = first_sym->data.non_terminal.expr_type;
       sym_type_t right_type = third_sym->data.non_terminal.expr_type;
@@ -489,6 +501,7 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
       default:
         psa_operand_free(&operand_a);
         psa_operand_free(&operand_b);
+        *code = SYNTAX_ERR;
         return -1;
       }
 
@@ -496,9 +509,11 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
       psa_operand_free(&operand_b);
 
     } else {
+      *code = SYNTAX_ERR;
       return -1;
     }
   } else {
+    *code = SYNTAX_ERR;
     return -1;
   }
 
@@ -577,6 +592,7 @@ int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,
         sym_type_t *type, Operand *result_operand, FILE *input_stream) {
 
   if (parser == NULL || data_buff == NULL || sym_table == NULL) {
+    set_parser_return_code(parser, INTERNAL_ERR);
     return -1;
   }
 
@@ -594,12 +610,20 @@ int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,
 
   while (true) {
     if (parser->current_token.type == INVALID_TOKEN ||
-        parser->current_token.type == MEMORY_ERROR)
+        parser->current_token.type == MEMORY_ERROR) {
+      set_parser_return_code(parser,
+                             (parser->current_token.type == MEMORY_ERROR)
+                                 ? INTERNAL_ERR
+                                 : LEX_ERR);
       return psa_error_cleanup(&stack, &parser->current_token);
+    }
 
     int top_terminal_index = psa_stack_top(&stack);
     if (top_terminal_index == -1)
+    {
+      set_parser_return_code(parser, INTERNAL_ERR);
       return psa_error_cleanup(&stack, &parser->current_token);
+    }
 
     Stack_Item_t top_terminal = stack.data[top_terminal_index];
     // if after '<' then unary
@@ -640,12 +664,13 @@ int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,
       break;
 
     // reduce function call and insert <
-    case PTE_LESSER:{
+    case PTE_LESSER: {
       // reduces function call directly to E
-      int reduced_succesfully = psa_reduce_function(parser, sym_table, data_buff, &stack, input_stream);
+      int reduced_succesfully = psa_reduce_function(
+          parser, sym_table, data_buff, &stack, input_stream);
       if (reduced_succesfully == -1)
         return -1;
-      if (reduced_succesfully == 1){
+      if (reduced_succesfully == 1) {
         break;
       }
 
@@ -679,6 +704,7 @@ int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,
       if (stack.top == 2 && stack.data[1].symbol_type == PSA_NON_TERMINAL) {
         if (type != NULL) {
           *type = stack.data[1].data.non_terminal.expr_type;
+        }
 
         if (result_operand != NULL) {
           *result_operand = stack.data[1].data.non_terminal.resulting_operand;
@@ -686,22 +712,24 @@ int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,
           psa_operand_free(&stack.data[1].data.non_terminal.resulting_operand);
         }
         stack.data[1].data.non_terminal.resulting_operand.kind = OPR_NONE;
-          *result_operand = stack.data[1].data.non_terminal.resulting_operand;
-        }
+
         psa_stack_free(&stack);
         return 0;
       }
+      set_parser_return_code(parser, SYNTAX_ERR);
       return psa_error_cleanup(&stack, &parser->current_token);
 
     case PTE_EMPTY:
     default:
+      set_parser_return_code(parser, SYNTAX_ERR);
       return psa_error_cleanup(&stack, &parser->current_token);
     }
   }
 }
 
-int psa_reduce_function(Parser_t* parser, sym_table_t* sym_table, Data_buff_t* data_buff, Stack_t* stack, FILE* input_stream )
-{
+int psa_reduce_function(Parser_t *parser, sym_table_t *sym_table,
+                        Data_buff_t *data_buff, Stack_t *stack,
+                        FILE *input_stream) {
   if (parser->current_token.type == IDENTIFIER_TOKEN &&
       parser->current_token.data.string.data != NULL) {
     unsigned int fn_key =
@@ -711,39 +739,43 @@ int psa_reduce_function(Parser_t* parser, sym_table_t* sym_table, Data_buff_t* d
       // there mustn be non terminal before func expression
       // E asd(67) -- missing operator
       if (stack->data[stack->top - 1].symbol_type == PSA_NON_TERMINAL) {
+        set_parser_return_code(parser, SYNTAX_ERR);
         return psa_error_cleanup(stack, &parser->current_token);
       }
 
       sym_type_t func_ret_type = UNSET;
       Operand func_res_opr = opr_none();
-      if (psa_parse_and_emit_function_call(parser, data_buff, sym_table, &func_res_opr,
-                                  input_stream,
-                                  &func_ret_type) == -1) {
+      if (psa_parse_and_emit_function_call(parser, data_buff, sym_table,
+                                           &func_res_opr, input_stream,
+                                           &func_ret_type) == -1) {
         return psa_error_cleanup(stack, &parser->current_token);
       }
 
       if (psa_stack_push(
               stack,
               (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
-                              .data.non_terminal.expr_type = func_ret_type,
-                              .data.non_terminal.resulting_operand = func_res_opr},
+                             .data.non_terminal.expr_type = func_ret_type,
+                             .data.non_terminal.resulting_operand =
+                                 func_res_opr},
               &parser->return_code) == -1) {
         psa_operand_free(&func_res_opr);
         return psa_error_cleanup(stack, &parser->current_token);
       }
-    return 1;
+      return 1;
     }
   }
   return 0;
 }
 
 int psa_parse_and_emit_function_call(Parser_t *parser, Data_buff_t *data_buff,
-                            sym_table_t *sym_table, Operand *result_operand,
-                            FILE *input_stream, sym_type_t *ret_type) {
-  
+                                     sym_table_t *sym_table,
+                                     Operand *result_operand,
+                                     FILE *input_stream, sym_type_t *ret_type) {
+
   char *func_identificator = parser->current_token.data.string.data;
-  
+
   if (func_identificator == NULL) {
+    set_parser_return_code(parser, INTERNAL_ERR);
     return -1;
   }
 
@@ -754,6 +786,7 @@ int psa_parse_and_emit_function_call(Parser_t *parser, Data_buff_t *data_buff,
 
   int expected_args = sym_get_arg_count(sym_table, key);
   if (expected_args < 0) {
+    set_parser_return_code(parser, SYNTAX_ERR);
     return -1; // variable not a function identifier
   }
 
@@ -763,11 +796,12 @@ int psa_parse_and_emit_function_call(Parser_t *parser, Data_buff_t *data_buff,
     set_parser_return_code(parser, TYPE_ERR);
     return -1;
   }
-  
-  // keep advance token from freeing memory that is still needed. func_identifier stays in func_identificator
+
+  // keep advance token from freeing memory that is still needed.
+  // func_identifier stays in func_identificator
   parser->current_token.data.string.data = NULL;
   parser->current_token.type = INVALID_TOKEN;
-  
+
   // read token after id
   // 1. (
   // 2. () -> Unit
@@ -788,11 +822,12 @@ int psa_parse_and_emit_function_call(Parser_t *parser, Data_buff_t *data_buff,
       return -1;
     }
 
-    Operand dst = (result_operand != NULL) ? opr_temp(ir_temp_new()) : opr_none();
+    Operand dst =
+        (result_operand != NULL) ? opr_temp(ir_temp_new()) : opr_none();
     ir_emit(parser->current_func, I_CALL, dst, opr_func(func_identificator),
             opr_none());
     free(func_identificator);
-    
+
     *ret_type = function_return_type;
     if (result_operand != NULL)
       *result_operand = dst;

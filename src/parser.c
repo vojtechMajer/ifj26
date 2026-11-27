@@ -769,7 +769,7 @@ bool parse_id_command_rest(Parser_t *parser, Data_buff_t *data_buff,
     sym_type_t return_type;
     Operand result;
     if (psa_parse_and_emit_function_call(parser, data_buff, sym_table, &result,
-                                input_stream, &return_type) == -1) {
+                                         input_stream, &return_type) == -1) {
       return false;
     }
 
