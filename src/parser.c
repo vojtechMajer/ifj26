@@ -44,6 +44,7 @@ bool init_parser(Parser_t *parser, Data_buff_t *data_buff,
   parser->current_func = NULL;
 
   parser->main_counter = 0;
+  parser->next_scope_id = 0;
 
   if (!scope_enter(parser, false)) {
     set_parser_return_code(parser, INTERNAL_ERR);
