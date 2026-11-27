@@ -75,6 +75,9 @@ typedef struct {
   unsigned int next_scope_id;
   IrProgram *program;
   IrFunc *current_func;
+  char main_name[MAX_FUN_NAME_LENGTH];
+  bool read_main_name;
+  unsigned int main_counter;
 } Parser_t;
 
 typedef struct {
@@ -197,10 +200,9 @@ bool parse_program(Parser_t* parser, sym_table_t* sym_table, Data_buff_t* data_b
  * @param data_buff pointer to the data buffer
  * @param sym_table pointer to the sym table
  * @param input_stream which input stream to use, should be stdin outside of tests
- * @param main_counter counts how many functions have @main
  * @returns true if parsed, false if parsing fails
  */
-bool parse_fun_list(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_table, FILE* input_stream, unsigned int* main_counter);
+bool parse_fun_list(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_table, FILE* input_stream);
 
 /**
  * @brief Parses a function definition, corresponds to the rule definice_funkce -> je_main def id ( params ) typ_opt = blok
@@ -220,10 +222,9 @@ bool parse_fun_def(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_ta
  * @param data_buff pointer to the data buffer
  * @param sym_table pointer to the sym table
  * @param input_stream which input stream to use, should be stdin outside of tests
- * @param main_counter counts how many functions have @main
  * @returns true if parsed, false if parsing fails
  */
-bool parse_fun_def_start(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_table, FILE* input_stream, unsigned int* main_counter);
+bool parse_fun_def_start(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_table, FILE* input_stream);
 
 /**
  * @brief Parses the parameters of a function, corresponds to the rule params -> param rest_params | eps
@@ -321,10 +322,11 @@ bool parse_id_command_rest(Parser_t* parser, Data_buff_t* data_buff, sym_table_t
  * @param parser pointer to the parser structure to use for processing
  * @param data_buff pointer to the data buffer
  * @param sym_table pointer to the sym table
+ * @param result the operand to store the expression result in
  * @param input_stream which input stream to use, should be stdin outside of tests
  * @returns true if parsed, false if parsing fails
  */
-bool parse_optional_by(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_table, FILE* input_stream);
+bool parse_optional_by(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_table, Operand* result, FILE* input_stream);
 
 /**
  * @brief Parses for loop range specs, corresponds to the rule range_spec -> to hodnota by_opt | range_spec -> until hodnota
@@ -332,10 +334,13 @@ bool parse_optional_by(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sy
  * @param parser pointer to the parser structure to use for processing
  * @param data_buff pointer to the data buffer
  * @param sym_table pointer to the sym table
+ * @param result the operand to store the expression result in
+ * @param by_result the operand to store the by expression result in
+ * @param until_flag pointer to where the until flag should be set
  * @param input_stream which input stream to use, should be stdin outside of tests
  * @returns true if parsed, false if parsing fails
  */
-bool parse_range_spec(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_table, FILE* input_stream);
+bool parse_range_spec(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_table, Operand* result, Operand* by_result, bool *until_flag, FILE* input_stream);
 
 /**
  * @brief Parses for loop guards, corresponds to the rule guards -> if hodnota guards | eps
@@ -343,10 +348,11 @@ bool parse_range_spec(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym
  * @param parser pointer to the parser structure to use for processing
  * @param data_buff pointer to the data buffer
  * @param sym_table pointer to the sym table
+ * @param iteration_jump_id id of iteration label to jump to
  * @param input_stream which input stream to use, should be stdin outside of tests
  * @returns true if parsed, false if parsing fails
  */
-bool parse_guards(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table, FILE *input_stream);
+bool parse_guards(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table, int iteration_jump_id, FILE *input_stream);
 
 /**
  * @brief Parses a loop, supports both while and for, corresponds to the rule cyklus -> while hodnota do blok | for id <- hodnota range_spec guards do blok
@@ -396,10 +402,11 @@ bool is_token_expression_compatible(Parser_t* parser);
  * @param data_buff pointer to the data buffer
  * @param sym_table pointer to the sym table
  * @param type pointer to where the computed type should be stored, ignored if NULL
+ * @param result pointer to where the result should be stored
  * @param input_stream which input stream to use, should be stdin outside of tests
  * @returns true on success, false on failure
  */
-bool parse_expression(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table, sym_type_t* type, FILE* input_stream);
+bool parse_expression(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table, sym_type_t* type, Operand* result, FILE* input_stream);
 
 /**
  * @brief Parses the rest of the commands, corresponds to the rule prikazy_zbytek -> ; stredniky_opt prikazy | eps

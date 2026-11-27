@@ -249,7 +249,7 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
     case STRING_TOKEN:
       result_type = STRING;
       result_operand = opr_str(operand_sym->data.token.data.string.data);
-    break;
+      break;
 
     case IDENTIFIER_TOKEN: {
       char *id_name = operand_sym->data.token.data.string.data;
@@ -291,7 +291,9 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
       // TODO: redundant calls
       unsigned int var_scope;
       find_sym_in_scope_i(parser, sym_table, id_name, &var_scope);
-      result_operand = opr_var(operand_sym->data.token.data.string.data, var_scope);
+      result_operand =
+          opr_var(operand_sym->data.token.data.string.data, var_scope);
+      break;
     }
 
     default:
@@ -367,7 +369,8 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
       sym_type_t right_type = third_sym->data.non_terminal.expr_type;
       Token_Type_t operand_token = second_sym->data.token.type;
 
-      result_type = psa_eval_expression_type( operand_token, left_type, right_type);
+      result_type =
+          psa_eval_expression_type(operand_token, left_type, right_type);
       if (result_type == FAILED) {
         *code = TYPE_ERR;
         return -1;
@@ -394,64 +397,88 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
       switch (operand_token) {
       case PLUS_TOKEN:
         ir_emit(parser->current_func,
-                (result_type == STRING) ? I_CONCAT : I_ADD,
-                result_operand, operand_a, operand_b);
+                (result_type == STRING) ? I_CONCAT : I_ADD, result_operand,
+                operand_a, operand_b);
         break;
       case MINUS_TOKEN:
-        ir_emit(parser->current_func, I_SUB, result_operand, operand_a, operand_b);
+        ir_emit(parser->current_func, I_SUB, result_operand, operand_a,
+                operand_b);
         break;
       case MULTIPLICATION_TOKEN:
-        ir_emit(parser->current_func, I_MUL, result_operand, operand_a, operand_b);
+        ir_emit(parser->current_func, I_MUL, result_operand, operand_a,
+                operand_b);
         break;
       case DIVISION_TOKEN:
-        ir_emit(parser->current_func,
-                (result_type == INT) ? I_IDIV : I_DIV,
+        ir_emit(parser->current_func, (result_type == INT) ? I_IDIV : I_DIV,
                 result_operand, operand_a, operand_b);
         break;
       case LESS_THAN_TOKEN:
-        ir_emit(parser->current_func, I_LT, result_operand, operand_a, operand_b);
+        ir_emit(parser->current_func, I_LT, result_operand, operand_a,
+                operand_b);
         break;
       case MORE_THAN_TOKEN:
-        ir_emit(parser->current_func, I_GT, result_operand, operand_a, operand_b);
+        ir_emit(parser->current_func, I_GT, result_operand, operand_a,
+                operand_b);
         break;
       case LESS_THAN_EQUALS_TOKEN:
-        ir_emit(parser->current_func, I_LE, result_operand, operand_a, operand_b);
+        ir_emit(parser->current_func, I_LE, result_operand, operand_a,
+                operand_b);
         break;
       case MORE_THAN_EQUALS_TOKEN:
-        ir_emit(parser->current_func, I_GE, result_operand, operand_a, operand_b);
+        ir_emit(parser->current_func, I_GE, result_operand, operand_a,
+                operand_b);
         break;
       case EQUALS_TOKEN:
-        ir_emit(parser->current_func, I_EQ, result_operand, operand_a, operand_b);
+        ir_emit(parser->current_func, I_EQ, result_operand, operand_a,
+                operand_b);
         break;
       case NOT_EQUALS_TOKEN:
-        ir_emit(parser->current_func, I_NE, result_operand, operand_a, operand_b);
+        ir_emit(parser->current_func, I_NE, result_operand, operand_a,
+                operand_b);
         break;
       case AND_TOKEN: {
         int false_lbl = ir_label_new();
         int end_lbl = ir_label_new();
-        ir_emit(parser->current_func, I_JUMPIFFALSE, opr_label(false_lbl), operand_a, opr_none());
-        ir_emit(parser->current_func, I_JUMPIFFALSE, opr_label(false_lbl), operand_b, opr_none());
-        ir_emit(parser->current_func, I_MOVE, result_operand, opr_bool(true), opr_none());
-        ir_emit(parser->current_func, I_JUMP, opr_label(end_lbl), opr_none(), opr_none());
-        ir_emit(parser->current_func, I_LABEL, opr_label(false_lbl), opr_none(), opr_none());
-        ir_emit(parser->current_func, I_MOVE, result_operand, opr_bool(false), opr_none());
-        ir_emit(parser->current_func, I_LABEL, opr_label(end_lbl), opr_none(), opr_none());
+        ir_emit(parser->current_func, I_JUMPIFFALSE, opr_label(false_lbl),
+                operand_a, opr_none());
+        ir_emit(parser->current_func, I_JUMPIFFALSE, opr_label(false_lbl),
+                operand_b, opr_none());
+        ir_emit(parser->current_func, I_MOVE, result_operand, opr_bool(true),
+                opr_none());
+        ir_emit(parser->current_func, I_JUMP, opr_label(end_lbl), opr_none(),
+                opr_none());
+        ir_emit(parser->current_func, I_LABEL, opr_label(false_lbl), opr_none(),
+                opr_none());
+        ir_emit(parser->current_func, I_MOVE, result_operand, opr_bool(false),
+                opr_none());
+        ir_emit(parser->current_func, I_LABEL, opr_label(end_lbl), opr_none(),
+                opr_none());
         break;
       }
       case OR_TOKEN: {
         int check_b_lbl = ir_label_new();
         int false_lbl = ir_label_new();
         int end_lbl = ir_label_new();
-        ir_emit(parser->current_func, I_JUMPIFFALSE, opr_label(check_b_lbl), operand_a, opr_none());
-        ir_emit(parser->current_func, I_MOVE, result_operand, opr_bool(true), opr_none());
-        ir_emit(parser->current_func, I_JUMP, opr_label(end_lbl), opr_none(), opr_none());
-        ir_emit(parser->current_func, I_LABEL, opr_label(check_b_lbl), opr_none(), opr_none());
-        ir_emit(parser->current_func, I_JUMPIFFALSE, opr_label(false_lbl), operand_b, opr_none());
-        ir_emit(parser->current_func, I_MOVE, result_operand, opr_bool(true), opr_none());
-        ir_emit(parser->current_func, I_JUMP, opr_label(end_lbl), opr_none(), opr_none());
-        ir_emit(parser->current_func, I_LABEL, opr_label(false_lbl), opr_none(), opr_none());
-        ir_emit(parser->current_func, I_MOVE, result_operand, opr_bool(false), opr_none());
-        ir_emit(parser->current_func, I_LABEL, opr_label(end_lbl), opr_none(), opr_none());
+        ir_emit(parser->current_func, I_JUMPIFFALSE, opr_label(check_b_lbl),
+                operand_a, opr_none());
+        ir_emit(parser->current_func, I_MOVE, result_operand, opr_bool(true),
+                opr_none());
+        ir_emit(parser->current_func, I_JUMP, opr_label(end_lbl), opr_none(),
+                opr_none());
+        ir_emit(parser->current_func, I_LABEL, opr_label(check_b_lbl),
+                opr_none(), opr_none());
+        ir_emit(parser->current_func, I_JUMPIFFALSE, opr_label(false_lbl),
+                operand_b, opr_none());
+        ir_emit(parser->current_func, I_MOVE, result_operand, opr_bool(true),
+                opr_none());
+        ir_emit(parser->current_func, I_JUMP, opr_label(end_lbl), opr_none(),
+                opr_none());
+        ir_emit(parser->current_func, I_LABEL, opr_label(false_lbl), opr_none(),
+                opr_none());
+        ir_emit(parser->current_func, I_MOVE, result_operand, opr_bool(false),
+                opr_none());
+        ir_emit(parser->current_func, I_LABEL, opr_label(end_lbl), opr_none(),
+                opr_none());
         break;
       }
       default:
@@ -472,13 +499,15 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
       stack,
       (Stack_Item_t){.symbol_type = PSA_NON_TERMINAL,
                      .data.non_terminal.expr_type = result_type,
-                    .data.non_terminal.resulting_operand = result_operand},
+                     .data.non_terminal.resulting_operand = result_operand},
       code);
 }
 
 PT_Index_t psa_token_to_ptable_index(const Token_t *token, Parser_t *parser,
                                      sym_table_t *sym_table, bool is_unary,
                                      int open_braces_count) {
+  if (open_braces_count == 0 && token->first_on_line)
+    return PT_DOLLAR;
   switch (token->type) {
   case PLUS_TOKEN:
     return PT_ADD;
@@ -658,8 +687,10 @@ int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,
 
     case PTE_SUCCESS:
       if (stack.top == 2 && stack.data[1].symbol_type == PSA_NON_TERMINAL) {
-        if (type != NULL)
+        if (type != NULL) {
           *type = stack.data[1].data.non_terminal.expr_type;
+          *result_operand = stack.data[1].data.non_terminal.resulting_operand;
+        }
         psa_stack_free(&stack);
         return 0;
       }
@@ -741,7 +772,7 @@ int psa_parse_function_call(Parser_t *parser, Data_buff_t *data_buff,
       sym_type_t arg_type = UNSET;
       // recursively solve function args: asd( foo())
       if (!parse_expression(parser, data_buff, sym_table, &arg_type,
-                            input_stream)) {
+                            result_operand, input_stream)) {
         return -1;
       }
 
@@ -796,9 +827,8 @@ int psa_is_bool_literal(sym_table_t *sym_table, unsigned int key) {
   return -1;
 }
 
-
 unsigned int find_sym_in_scope_i(Parser_t *parser, sym_table_t *sym_table,
-                               char *identifier, unsigned int *scope_id) {
+                                 char *identifier, unsigned int *scope_id) {
   unsigned int key;
   for (int i = parser->scope_stack.top; i >= 0; i--) {
     Scope_t *scope = stack_access(&parser->scope_stack, i);
@@ -814,7 +844,6 @@ unsigned int find_sym_in_scope_i(Parser_t *parser, sym_table_t *sym_table,
   }
   return UINT_MAX;
 }
-
 
 /**
  * @brief AI usage notice: The contents of precedence_table were filled using AI

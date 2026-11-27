@@ -123,6 +123,7 @@ static void destroy_test_env(Test_Env_t *env) {
   while (!is_stack_empty(&env->parser.scope_stack)) {
     scope_leave(&env->parser, env->tab);
   }
+  ir_func_free(env->parser.current_func);
   if (env->tab != NULL) {
     sym_table_free(env->tab);
   }
@@ -150,6 +151,12 @@ static Test_Env_t *create_test_env(void) {
 
   init_test_parser_keywords(&env->parser, env->tab);
   init_stack(&env->parser.scope_stack);
+  env->parser.current_func = ir_func_new("test");
+  if (env->parser.current_func == NULL) {
+    sym_table_free(env->tab);
+    free(env);
+    return NULL;
+  }
   env->parser.current_token.type = -1;
   env->parser.current_token.first_on_line = false;
   env->parser.next_token.type = -1;
