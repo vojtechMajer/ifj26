@@ -78,7 +78,7 @@ State_t fsm_step(State_t curr_state, char symbol, int *num_comment_starts) {
     return STATE_ERROR;
 
   case STATE_LINE_STRING_0:
-    if (isalnum(symbol) || isspace(symbol))
+    if (isalnum(symbol) || isspace(symbol) || (unsigned char)symbol <= 127)
       return STATE_LINE_STRING_0;
     if (symbol == '\\')
       return STATE_LINE_STRING_1;
