@@ -3,19 +3,29 @@
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage[czech]{babel}
+\AtBeginDocument{\shorthandoff{-}}
 \usepackage[margin=2cm]{geometry}
 \usepackage{hyperref}
 \usepackage{graphicx}
 \usepackage{tikz}
-\usetikzlibrary{automata, positioning, arrows.meta}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{amsmath}
+\usepackage{pdflscape}
+\usetikzlibrary{automata, positioning, arrows.meta, positioning, shapes.geometric, fit}
+
+\definecolor{accent}{RGB}{30, 58, 138}
+\definecolor{validgreen}{RGB}{22, 101, 52}
+\definecolor{invalidred}{RGB}{153, 27, 27}
 
 \title{Dokumentace k překladači pro IFJ26 a IFJcode26\\
 \small \url{https://github.com/vojtechMajer/ifj26}}
 \author{
     Tomáš Koláček (xkolact00, 280362)\\
-    \textbf{Vojtěch Majer (xlogin, VUT číslo)}\\
-    Jan Rojíček (xlogin, VUT číslo)\\
-    Idris Hradecký (xlogin, VUT číslo)
+    \textbf{Vojtěch Majer (xmajerv00, 282606)}\\
+    Jan Rojíček (xrojicj00, 281871)\\
+    Idris Hradecký (xhradei00, 282110)
 }
 
 \date{listopad 2026}
@@ -27,23 +37,33 @@
 
 \section{Úvod a základní informace}
 %tyto informace co jsem sem dal mají být na první straně dávejte na to bacha, pokud to pak nepůjde tak kdyžtak změnit strukturu
-Jako variantu zadání jsme zvolili TRP-izp. Z povinně-volitelných rozšíření jsme v řešení zahrnuli \textbf{FUNEXP}, \textbf{BOOLTHEN} a \textbf{CONTROL}. Body jsme mezi členy týmu rozdělili rovnoměrně. ...
+Jako variantu zadání jsme zvolili TRP-izp. Z povinně-volitelných rozšíření jsme v řešení zahrnuli \textbf{FUNEXP}, \textbf{BOOLTHEN} a \textbf{CONTROL}. Body jsme mezi členy týmu rozdělili rovnoměrně.
 \subsection{Práce v týmu}
-...
+\par V týmu jsme si práci rozdělili tak, že každý člen zodpovídal za určitou část překladače. S jednotlivými úkoly jsme si vzájemně vypomáhali a pravidelně konzultovali jejich řešení. Kvalitu kódu jsme zajišťovali pomocí Pull Requestů, přičemž každý kód musel být zkontrolován a schválen (revidován) jiným členem týmu.
+Každý člen dostal za úkol vést jeden větší celek, když bylo na jednoho práce moc vyžádal si pomoc od ostatních. Během projektu jsme dělali code reviews a schůzky a to spíše na začátku, poté už každý pracoval na svém, toto bereme jako chybu, protože během finálních fázi byl problém udržet přehled nad celkovou situací vývoje.
+\subsection*{Rozdělení práce}
+\begin{itemize}
+    \item \textbf{Lexikální analyzátor:} Vojtěch Majer
+    \item \textbf{Tabulka symbolů:} Jan Rojiček
+    \item \textbf{Syntaktická a sémantická analýza:} Vojtěch Majer a Tomáš Koláček
+    \item \textbf{Generace kódu:} Idris Hradecký
+\end{itemize}
 \subsection{Využití AI}
-...
+Hlavní použití AI bylo psaní testů, vysvětlování a code review včetně hledaní chyb nebo problémů v implementaci. V některých situacích i na návrh implementace kódu avšak upravené tak aby to sedělo do kódu, nebo použito vůbec. Použité modely byly Gemini, Claude a ChatGPT.
+Jazykové modely byly účinné v hledání chyb ve velkých souborech. Chyby typu "chybějící uvolnění" a jiné maličkosti se daly dobře detekovat.
+Zkoušeli jsme hledat chyby v návrhu nebo návrh samotný, z toho většinou vznikl velký moloch funkcí, který bylo třeba zredukovat dotazováním a přiládáním informací z přednášek, tím jsem se k nějakému rozumnému návrhu dostal.
+Jazykové modely dokázaly výborně vytvářet testy jen ze zadání aktuálního kodu, což bylo v řešení často využíváno.
 \include{architektura}
+
+\include{tabulka_symbolu}
 
 \include{scanner_fsm}
 
 \include{parser}
 
-\include{semanticka}
-
 \include{ir_generace_kodu}
 
-\section{Závěr}
-...
 \section{Citace}
+BERNSTEIN, Daniel J. a YILMAZOGLU, Oz. Hash Functions [online]. [cit. 2026-06-06]. Dostupné z: [http://www.cse.yorku.ca/~oz/hash.html]
 
 \end{document}

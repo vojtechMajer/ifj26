@@ -1,3 +1,127 @@
 \section{Celková architektura řešení}
-...
+Architektura se dělí na 3 pracovní jednotky a to sice lexikální analyzátor (scanner) starající se o zpracování a rozdělení souboru na jednotlivé lexémy. Syntaktický analyzátor(Parser), který zároveň řídí sémantickou analýzu, zpracovává lexémy a vytváří z nich tří adresný kód. Generátor kódu, který tří adresní kód převádí do instrukcí sady IFJ26, která je následně předána interpretu jazyka. Tabulka symbolů je pomocná jednotka, starající se o uchování dat nutných pro překlad.
 \subsection{Schéma architektury}
+
+\begin{tikzpicture}[
+    >=Stealth,
+    font=\small,
+    line width=0.8pt,
+    doc/.style={
+        draw,
+        fill=white,
+        minimum width=2.5cm,
+        minimum height=0.65cm,
+        align=center,
+        font=\small
+    },
+    process/.style={
+        draw,
+        rounded corners=3pt,
+        minimum width=3.5cm,
+        minimum height=0.9cm,
+        align=center
+    },
+    arrow/.style={->, line width=0.8pt},
+    dashedarrow/.style={->, dashed, line width=0.8pt}
+]
+
+
+\node[doc] (source) at (0,12) {IFJ26 kód};
+
+
+\node[process] (lexer) at (0,10.5)
+    {lexikální analyzátor\\(scanner)};
+
+
+\node[draw, rounded corners=5pt,
+      minimum width=5cm,
+      minimum height=4cm] (parser) at (0,6.5) {};
+
+\node[font=\bfseries] at (0,8)
+    {syntaktický analyzátor};
+
+\node at (0,7.5) {(parser)};
+
+
+\node[
+    draw,
+    rounded corners=3pt,
+    minimum width=4.8cm,
+    minimum height=1.5cm,
+    align=center,
+    text depth=2cm 
+](sematic) at (0,6) {sémantické akce}
+;
+\node[draw, rounded corners=3pt,
+      minimum width=3.0cm,
+      minimum height=0.8cm] at (0,5.5)
+    {generování\\vnitřní reprezentace};
+
+
+\node[process, minimum width=2.9cm,
+      minimum height=0.85cm] (table) at (6,6)
+    {tabulka\\symbolů};
+
+\node[doc, minimum width=2.5cm,
+      minimum height=0.8cm] (ir) at (0,2.1)
+    {\textbf{vnitřní}\\\textbf{reprezentace}};
+
+
+
+
+\node[process, minimum width=3.0cm,
+      minimum height=0.85cm] (generator) at (4,2.1)
+    {generátor kódu};
+
+
+\node[doc, minimum width=2.5cm,
+      minimum height=0.8cm] (output) at (4,0.85)
+    {\textbf{IFJcode26}\\kód};
+
+\node[draw, rounded corners=3pt,
+      minimum width=3.0cm,
+      minimum height=0.85cm] (interpreter) at (4,-0.65)
+    {interpret\\IFJcode26};
+
+
+\draw[dashed, line width=0.9pt]
+    (2.3,-1.25) -- (6,-1.25)
+    (2.3,-1.25) -- (2.3,-0.15)
+    (6,-1.25) -- (6,-0.15);
+
+\node[rotate=90] at (2.05,-0.7) {běh};
+
+% Main arrows
+\draw[arrow] (source.south) -- (lexer.north);
+
+\draw[arrow] (lexer.south) --
+    node[left, align=right] {token/err}
+    (parser.north);
+
+\draw[arrow] (parser.north east) --
+    ++(1,0) --
+    node[right] {get token}
+    ++(0,2) --
+    (lexer.east);
+
+\draw[arrow] (parser.south) -- (ir.north);
+
+\draw[arrow] (table.west) --
+    (sematic.east);
+
+\draw[arrow] (sematic.east) --
+    (table.west);
+
+\draw[arrow] (table.south) --
+    (generator.north);
+
+\draw[arrow] (ir.east) -- (generator.west);
+
+
+
+
+\draw[arrow] (generator.south) -- (output.north);
+
+\draw[arrow] (output.south) -- (interpreter.north);
+
+\end{tikzpicture}

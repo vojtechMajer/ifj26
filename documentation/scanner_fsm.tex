@@ -1,29 +1,106 @@
+%Graf automatu byl vygenerován gemini hydrogen podle následujícího promptu
+%Podle tohoto konečného automatu implementovaného v jazyce c vygeneruj
+% 'fsm.c' latex zápis v tickz.
+%graf rozděl na 2 části:
+%1. Integer a double Horizontálně
+%2. jednostavové přechody a identifikátor, string a komentář Vertikálně
+%Názvy nechej původní ze souboru
+%Přechodové čáry dělej spíše kratší
+%Koncové stavy zaznač dvojitým kruhem
+%používej záhyby tak aby se spoje nepřekrývaly a tak aby ušetřily místo.
+%přechody jako """ spoj do jednoho stavu a popiš
+%použíjvej zkratky: a-z, A-Z, 0-9
+%Negeneruj žádný popisný text jenom přidej placeholder
+%následující přechody zaznač barevně:
+%modře: Division_f -> BLock_comment_0, BLOCK_COMMENT_NESTED->BLOCK_COMMENT_1
+%červeně: BLOCK_COMMENT_1 -> BLOCK_COMMENT_0
+%zeleně: BLOCK_COMMENT_1 -> BLOCK_COMMENT_F
+%a k nim specificky přidej popisky:
+%červený: count --
+%modrý: count++
+%zelený: count ==0
 
 % Společný styl pro všechny podgrafy konečného automatu
 \tikzset{
     fsm/.style={
         ->,
         >=Stealth,
-        shorten >=1pt,
-        auto,
-        initial text={},
+        thick,
+        shorten >=1.5pt,
+        shorten <=1.5pt,
+        rounded corners=4pt,
         every state/.style={
+            draw=black!85,
+            fill=white,
+            thick,
+            minimum size=2.15cm,
+            text width=1.90cm,
+            inner sep=0.5pt,
             align=center,
-            font=\fontsize{7.5}{8.5}\selectfont\ttfamily,
-            minimum size=1.55cm,
-            inner sep=1.5pt
+            font=\fontsize{9.5}{8.8}\selectfont\ttfamily
+        },
+        small state/.style={
+            minimum size=2.05cm,
+            text width=1.75cm,
+            font=\fontsize{8.2}{8.0}\selectfont\ttfamily
+        },
+        two state/.style={
+            minimum size=2.20cm,
+            text width=1.95cm,
+            font=\fontsize{8.4}{8.2}\selectfont\ttfamily
+        },
+        big state/.style={
+            minimum size=2.45cm,
+            text width=2.15cm,
+            font=\fontsize{10.2}{9.5}\selectfont\ttfamily
+        },
+        accepting/.style={
+            double,
+            double distance=1.6pt
         },
         every edge/.style={
-            draw,
-            ->,
-            >=Stealth,
-            font=\footnotesize\ttfamily
+            draw=black!85,
+            thick
+        },
+        every label/.style={
+            font=\fontsize{10.5}{11.5}\selectfont\ttfamily
+        },
+        edge label/.style={
+            font=\fontsize{10.5}{11.5}\selectfont\ttfamily,
+            fill=white,
+            fill opacity=0.92,
+            text opacity=1,
+            inner sep=1.5pt
+        },
+        bottom label/.style={
+            font=\fontsize{11.0}{12.0}\selectfont\bfseries\ttfamily,
+            fill=white,
+            draw=black!45,
+            semithick,
+            rounded corners=2.5pt,
+            inner sep=2.5pt
+        },
+        blue edge/.style={
+            draw=blue!85!black,
+            very thick,
+            text=blue!85!black
+        },
+        red edge/.style={
+            draw=red!85!black,
+            very thick,
+            text=red!85!black
+        },
+        green edge/.style={
+            draw=green!55!black,
+            very thick,
+            text=green!55!black
         }
     }
 }
+
 \section{Lexikální analýza}
 \subsection{Scanner}
-Scanner je implementován uvnitř souborů \texttt{scanner.c} a \texttt{scanner.h} je implementován jako cyklus while, který  neustále krokuje fsm pro každý token. Pro ukládání hodnot tokenu je využito nafukovací pole \texttt{data\_buff} inicializováno na 8 bytu rostoucí v násobcích $2^n$, nepotřebné symboly jako obsahy komentářů a jiné se neukládají.
+Scanner je implementován uvnitř souborů \texttt{scanner.c} a \texttt{scanner.h} je implementován jako cyklus while, který neustále krokuje fsm pro každý token. Pro ukládání hodnot tokenu je využito nafukovací pole \texttt{data\_buff} inicializováno na 8 bytu rostoucí v násobcích $2^n$, nepotřebné symboly jako obsahy komentářů a jiné se neukládají.
 
 \subsection{Automat}
 
@@ -31,196 +108,222 @@ Níže je uveden konečný automat lexikálního analyzátoru, který je impleme
 
 \begin{itemize}
     \item \textbf{Vynechání chybových přechodů:} Diagram nezobrazuje neplatné přechody vedoucí do chybového stavu \texttt{STATE\_ERROR}. Tyto hrany byly vynechány z~důvodu zachování \emph{přehlednosti}.
-    \item \textbf{Kontrola zanoření blokových komentářů:} \textbf{Barevně vyznačené hrany} znázorňují rozšíření automatu (pomocí čítače zanoření), které zajišťuje korektní párování vnořených blokových komentářů.
+    \item \textbf{Kontrola zanoření blokových komentářů:} \textbf{Barevně vyznačené hrany} znázorují rozšíření automatu (pomocí čítače zanoření), které zajišťuje korektní párování vnořených blokových komentářů.
     \item \textbf{Využití zkrácených zápisů: isalnum, isspace} kde isalnum jsou alfanumerické znaky a isspace bílé znaky
 \end{itemize}
 
-% ==================== 1. ŘETĚZCE A KOMENTÁŘE ====================
-\begin{figure}[htbp]
+% =========================================================================
+% ČÁST 1: Celočíselné a desetinné literály (vejde se pod text)
+% =========================================================================
+\begin{figure}[h!]
 \centering
 \resizebox{\textwidth}{!}{%
-\begin{tikzpicture}[fsm]
-    \node[state, initial]   (START) at (0, 0)      {STATE\_\\START};
+\begin{tikzpicture}[
+    fsm,
+    every state/.append style={
+        minimum size=3.45cm,
+        text width=3.10cm,
+        font=\fontsize{11.5}{12.2}\selectfont\ttfamily
+    },
+    every label/.append style={
+        font=\fontsize{13.5}{14.5}\selectfont\ttfamily
+    },
+    edge label/.append style={
+        font=\fontsize{13.5}{14.5}\selectfont\ttfamily
+    }
+]
+    % Start
+    \node[state, initial left, initial text=] (start) at (0.0, 0.0) {STATE\_\\START};
 
-    % Řetězcové literály
-    \node[state]            (LSTR0) at (3.1, 2.8)  {LINE\_\\STRING\_0};
-    \node[state]            (LSTR1) at (3.1, 6.0)  {LINE\_\\STRING\_1};
-    \node[state, accepting] (LSTRF) at (6.2, 2.8)  {LINE\_\\STRING\_F};
-    \node[state]            (MSTR0) at (9.3, 2.8)  {MULTI\_LINE\_\\STRING\_0};
-    \node[state]            (MSTR1) at (12.4, 2.8) {MULTI\_LINE\_\\STRING\_1};
-    \node[state]            (MSTR2) at (15.5, 2.8) {MULTI\_LINE\_\\STRING\_2};
-    \node[state, accepting] (MSTRF) at (18.6, 2.8) {MULTI\_LINE\_\\STRING\_F};
+    % Integer vetev
+    \node[state, accepting] (intf)  at (5.4,  3.3) {STATE\_\\INTEGER\_F};
+    \node[state]            (intu)  at (5.4,  8.6) {STATE\_\\INTEGER\_\\UNFINISHED\_\\UNDERSCORE};
 
-    % Komentáře (včetně zanořených blokových komentářů)
-    \node[state, accepting] (DIVF)  at (3.1, -2.2) {DIVISION\_F};
-    \node[state, accepting] (LCOM0) at (7.4, -0.7) {LINE\_\\COMMENT\_0\_F};
-    \node[state, accepting] (LCOMF) at (12.6, -0.7){LINE\_\\COMMENT\_F};
-    \node[state]            (BCOM0) at (7.4, -3.8) {BLOCK\_\\COMMENT\_0};
-    \node[state]            (BCOMN) at (7.4, -7.4) {BLOCK\_\\COMMENT\_\\NESTED};
-    \node[state]            (BCOM1) at (12.8, -3.8){BLOCK\_\\COMMENT\_1};
-    \node[state, accepting] (BCOMF) at (18.2, -3.8){BLOCK\_\\COMMENT\_F};
+    % Double vetev
+    \node[state, accepting] (dotf)  at (5.4, -3.3) {STATE\_DOUBLE\_\\MISSING\_\\DECIMAL\_\\PART\_DOT\_F};
+    \node[state, accepting] (dblf)  at (11.8, -3.3) {STATE\_\\DOUBLE\_F};
+    \node[state]            (dblu)  at (11.8, -8.6) {STATE\_\\DOUBLE\_\\UNFINISHED\_\\UNDERSCORE};
 
+    % Exponent a suffix
+    \node[state]            (expu)  at (11.8,  3.3) {STATE\_DOUBLE\_\\UNFINISHED\_\\EXPONTENT};
+    \node[state]            (exps)  at (18.2,  8.0) {STATE\_DOUBLE\_\\UNFINISHED\_\\EXPONTENT\_\\SIGN};
+    \node[state, accepting] (expf)  at (18.2,  2.2) {STATE\_DOUBLE\_\\EXPONENT\_F};
+    \node[state]            (expuu) at (24.4,  2.2) {STATE\_DOUBLE\_\\EXPONENT\_\\UNFINISHED\_\\UNDERSCORE};
+    \node[state, accepting] (suff)  at (18.2, -3.9) {STATE\_DOUBLE\_\\SUFFIX\_F};
+
+    % Hrany - Integer
     \path
-        % Přechody pro řetězce
-        (START) edge node {\texttt{\char34}} (LSTR0)
-        (LSTR0) edge[loop below] node {isalnum, isspace} ()
-        (LSTR0) edge[bend left=22] node {\textbackslash} (LSTR1)
-        (LSTR1) edge[bend left=22] node {\textbackslash, n, t, r} (LSTR0)
-        (LSTR0) edge node {\texttt{\char34}} (LSTRF)
-        (LSTRF) edge node {\texttt{\char34}} (MSTR0)
-        (MSTR0) edge[loop below] node {$\neq$ \texttt{\char34}} ()
-        (MSTR0) edge node {\texttt{\char34}} (MSTR1)
-        (MSTR1) edge node {\texttt{\char34}} (MSTR2)
-        (MSTR2) edge node {\texttt{\char34}} (MSTRF)
+        (start) edge                                   node[edge label, above left] {0-9} (intf)
+        (intf)  edge[in=165, out=130, looseness=3.8]   node[edge label, left] {0-9} (intf)
+        (intf)  edge[bend left=20]                     node[edge label, left] {\_} (intu)
+        (intu)  edge[bend left=20]                     node[edge label, right] {0-9} (intf)
+        (intu)  edge[loop right]                       node[edge label] {\_} (intu);
 
-        % Přechody pro komentáře
-        (START) edge[swap] node {/} (DIVF)
-        (DIVF)  edge node {/} (LCOM0)
-        (LCOM0) edge[loop above] node {$\neq$ \textbackslash n, \textbackslash r, EOF} ()
-        (LCOM0) edge node {\textbackslash n, \textbackslash r, EOF} (LCOMF)
+    % Hrany - Double zakladni
+    \path
+        (start) edge                                   node[edge label, below left] {.} (dotf)
+        (dotf)  edge                                   node[edge label, above] {0-9} (dblf)
+        (intf)  edge                                   node[edge label, above right] {.} (dblf)
+        (dblf)  edge[in=-165, out=-130, looseness=3.8] node[edge label, left] {0-9} (dblf)
+        (dblf)  edge[bend left=20]                     node[edge label, left] {\_} (dblu)
+        (dblu)  edge[bend left=20]                     node[edge label, right] {0-9} (dblf)
+        (dblu)  edge[loop right]                       node[edge label] {\_} (dblu);
 
-        (DIVF)  edge[swap, blue] node[align=center] {*\\(cnt++)} (BCOM0)
-        (BCOM0) edge[loop above] node {$\neq$ *, /} ()
-        (BCOM0) edge[bend left=22] node {*} (BCOM1)
-        (BCOM1) edge[bend left=22, red] node[align=center] {$\neq$ *, / \\ / [cnt$--$ $>$ 0]} (BCOM0)
-        (BCOM0) edge[bend right=22, swap] node {/} (BCOMN)
-        (BCOMN) edge[bend right=22, swap] node {$\neq$ *} (BCOM0)
-        (BCOMN) edge[bend right=25, swap, blue] node[align=center] {*\\(cnt++)} (BCOM1)
-        (BCOM1) edge[loop above] node {*} ()
-        (BCOM1) edge[green] node[align=center] {/\\{[cnt-- == 0]}} (BCOMF);
+    % Hrany - Exponent a suffix
+    \path
+        (intf)  edge                                   node[edge label, above] {e, E} (expu)
+        (dblf)  edge                                   node[edge label, left] {e, E} (expu)
+        (expu)  edge                                   node[edge label, above left] {+, -} (exps)
+        (expu)  edge                                   node[edge label, below left] {0-9} (expf)
+        (exps)  edge                                   node[edge label, right] {0-9} (expf)
+        (expf)  edge[in=-155, out=-120, looseness=3.8] node[edge label, left] {0-9} (expf)
+        (expf)  edge[bend left=20]                     node[edge label, above] {\_} (expuu)
+        (expuu) edge[bend left=20]                     node[edge label, below] {0-9} (expf)
+        (expuu) edge[loop right]                       node[edge label] {\_} (expuu)
+
+        (dblf)  edge                                   node[edge label, below] {d, D} (suff)
+        (expf)  edge                                   node[edge label, right] {d, D} (suff);
 \end{tikzpicture}%
 }
-\caption{Část konečného automatu pro řetězcové literály a komentáře (\texttt{cnt} označuje \texttt{ počet vnořených /* })}
+\caption{ Celočíselné a desetinné literály}
 \end{figure}
 
-% ==================== 2. ČÍSELNÉ LITERÁLY ====================
-\begin{figure}[htbp]
+\newpage
+
+% =========================================================================
+% ČÁST 2: Zarovnaná levá část a kompaktnější spodek
+% =========================================================================
+\begin{figure}[p]
 \centering
 \resizebox{\textwidth}{!}{%
 \begin{tikzpicture}[fsm]
-    \node[state, initial]   (START)   at (0, 0)      {STATE\_\\START};
+    % Start (uprostred vlevo)
+    \node[state, initial left, initial text=] (start) at (-1.4, 1.8) {STATE\_\\START};
 
-    % Integer větev
-    \node[state, accepting] (INTF)    at (3.8, 3.0)  {INTEGER\_F};
-    \node[state]            (INTU)    at (3.8, 6.8)  {INTEGER\_\\UNFINISHED\_\\UNDERSCORE};
+    % Identifikator (nahore)
+    \node[state]            (under) at (-1.6, 7.2) {STATE\_\\UNDERSCORE};
+    \node[state, accepting] (ident) at ( 2.5, 9.0) {STATE\_\\IDENTIFIER\_F};
 
-    % Double základ a desetinná část
-    \node[state, accepting] (DBLM)    at (3.8, -3.0) {DOUBLE\_\\MISSING\_\\DECIMAL\_\\PART\_DOT\_F};
-    \node[state, accepting] (DBLF)    at (8.8, -1.5) {DOUBLE\_F};
-    \node[state]            (DBLU)    at (8.8, -5.5) {DOUBLE\_\\UNFINISHED\_\\UNDERSCORE};
+    % Jednostavove prechody (presne srovnany levy sloupec)
+    \node[state, small state, accepting] (colon) at (-6.2,  8.4) {STATE\_\\COLON\_F};
+    \node[state, small state, accepting] (semi)  at (-6.2,  5.9) {STATE\_\\SEMICOLON\_F};
+    \node[state, small state, accepting] (rbr)   at (-6.2,  3.4) {STATE\_\\CLOSING\_\\BRACE\_F};
+    \node[state, small state, accepting] (comma) at (-6.2,  0.9) {STATE\_\\COMMA\_F};
+    \node[state, small state, accepting] (plus)  at (-6.2, -1.6) {STATE\_\\PLUS\_F};
+    \node[state, small state, accepting] (mult)  at (-6.2, -4.1) {STATE\_\\MULTIPLI-\\CATION\_F};
+    \node[state, small state, accepting] (minus) at (-6.2, -6.6) {STATE\_\\MINUS\_F};
 
-    % Double exponent a suffix
-    \node[state]            (DBLE)    at (13.6, 3.0) {DOUBLE\_\\UNFINISHED\_\\EXPONTENT};
-    \node[state]            (DBLES)   at (17.6, 5.6) {DOUBLE\_\\UNFINISHED\_\\EXPONTENT\_\\SIGN};
-    \node[state, accepting] (DBLEXPF) at (17.6, 0.6) {DOUBLE\_\\EXPONENT\_F};
-    \node[state]            (DBLEXPU) at (17.6, -3.4){DOUBLE\_\\EXPONENT\_\\UNFINISHED\_\\UNDERSCORE};
-    \node[state, accepting] (DBLSF)   at (13.6, -4.6){DOUBLE\_\\SUFFIX\_F};
+    % Retezce (vpravo nahore)
+    \node[state, big state]            (lstr0) at ( 7.4,  6.0) {STATE\_LINE\_\\STRING\_0};
+    \node[state, big state]            (lstr1) at ( 7.4, 10.8) {STATE\_LINE\_\\STRING\_1};
+    \node[state, big state, accepting] (lstrf) at (14.4,  6.0) {STATE\_LINE\_\\STRING\_F};
+    \node[state, big state]            (mstr0) at (14.4,  1.2) {STATE\_MULTI\_\\LINE\_\\STRING\_0};
+    \node[state, big state, accepting] (mstrf) at (14.4, -2.2) {STATE\_MULTI\_\\LINE\_\\STRING\_F};
 
+    % Deleni a radkove komentare (stredni pasmo)
+    \node[state, big state, accepting] (divf)  at ( 3.2,  0.8) {STATE\_\\DIVISION\_F};
+    \node[state, big state, accepting] (lcom0) at ( 8,  1.2) {STATE\_LINE\_\\COMMENT\_\\0\_F};
+    \node[state, big state, accepting] (lcomf) at ( 8, -2.4) {STATE\_LINE\_\\COMMENT\_F};
+
+    % Blokove komentare (stredni spodni pasmo)
+    \node[state, big state]            (bcom0) at ( 4.2, -5.6) {STATE\_BLOCK\_\\COMMENT\_0};
+    \node[state, big state]            (bcomn) at ( 9.2, -10.2) {STATE\_BLOCK\_\\COMMENT\_\\NESTED};
+    \node[state, big state]            (bcom1) at ( 9.2, -5.6) {STATE\_BLOCK\_\\COMMENT\_1};
+    \node[state, big state, accepting] (bcomf) at (13.8, -5.6) {STATE\_BLOCK\_\\COMMENT\_F};
+
+    % Dvou-stavove operatory a unit (posunute vys, aby spodek nebyl prilis dlouhy)
+    \node[state, two state, accepting] (unit0) at (-4.0, -13.6) {STATE\_\\UNIT\_\\UNFINISHED\_F};
+    \node[state, two state, accepting] (unitf) at (-4.0, -16.8) {STATE\_\\UNIT\_F};
+
+    \node[state, two state]            (and0)  at (-1.2, -13.6) {STATE\_\\AND\_0};
+    \node[state, two state, accepting] (andf)  at (-1.2, -16.8) {STATE\_\\AND\_F};
+
+    \node[state, two state]            (or0)   at ( 1.6, -13.6) {STATE\_\\OR\_0};
+    \node[state, two state, accepting] (orf)   at ( 1.6, -16.8) {STATE\_\\OR\_F};
+
+    \node[state, two state, accepting] (ass0)  at ( 4.4, -13.6) {STATE\_\\ASSIGMENT\_F};
+    \node[state, two state, accepting] (eqf)   at ( 4.4, -16.8) {STATE\_\\EQUALS\_F};
+
+    \node[state, two state, accepting] (lt0)   at ( 7.2, -13.6) {STATE\_LESS\_\\THAN\_F};
+    \node[state, two state, accepting] (ltef)  at ( 7.2, -16.8) {STATE\_LESS\_\\THAN\_\\EQUALS\_F};
+
+    \node[state, two state, accepting] (gt0)   at (10.0, -13.6) {STATE\_MORE\_\\THAN\_F};
+    \node[state, two state, accepting] (gtef)  at (10.0, -16.8) {STATE\_MORE\_\\THAN\_\\EQUALS\_F};
+
+    \node[state, two state, accepting] (not0)  at (12.8, -13.6) {STATE\_\\NOT\_F};
+    \node[state, two state, accepting] (notef) at (12.8, -16.8) {STATE\_NOT\_\\EQUALS\_F};
+
+    % Hrany - jednostavove prechody vlevo
     \path
-        % Ze START
-        (START)   edge node {0-9} (INTF)
-        (START)   edge[swap] node {.} (DBLM)
+        (start) edge[bend left=10]  node[edge label, above] {:} (colon)
+        (start) edge[bend left=7]   node[edge label, above] {;} (semi)
+        (start) edge[bend left=4]   node[edge label, above] {)} (rbr)
+        (start) edge                node[edge label, above] {,} (comma)
+        (start) edge[bend right=4]  node[edge label, below] {+} (plus)
+        (start) edge[bend right=8]  node[edge label, below] {*} (mult)
+        (start) edge[bend right=12] node[edge label, below] {-} (minus);
 
-        % Integer
-        (INTF)    edge[loop left] node {0-9} ()
-        (INTF)    edge[bend left=18] node {\_} (INTU)
-        (INTU)    edge[bend left=18] node {0-9} (INTF)
-        (INTU)    edge[loop above] node {\_} ()
-        (INTF)    edge[swap] node {.} (DBLF)
-        (INTF)    edge node {e, E} (DBLE)
+    % Hrany - dvou-stavove operatory
+    \path
+        (start) edge[bend right=10] node[bottom label, pos=0.65] {(} (unit0)
+        (unit0) edge                node[bottom label] {)} (unitf)
 
-        % Double (desetinná část)
-        (DBLM)    edge[swap] node {0-9} (DBLF)
-        (DBLF)    edge[loop above] node {0-9} ()
-        (DBLF)    edge[bend left=18] node {\_} (DBLU)
-        (DBLU)    edge[bend left=18] node {0-9} (DBLF)
-        (DBLU)    edge[loop below] node {\_} ()
-        (DBLF)    edge node {e, E} (DBLE)
-        (DBLF)    edge[swap] node {d, D} (DBLSF)
+        (start) edge[bend right=12] node[bottom label, pos=0.70] {\&} (and0)
+        (and0)  edge                node[bottom label] {\&} (andf)
 
-        % Double (exponent a suffix)
-        (DBLE)    edge node {+, -} (DBLES)
-        (DBLE)    edge[swap] node {0-9} (DBLEXPF)
-        (DBLES)   edge node {0-9} (DBLEXPF)
-        (DBLEXPF) edge[loop right] node {0-9} ()
-        (DBLEXPF) edge[bend left=18] node {\_} (DBLEXPU)
-        (DBLEXPU) edge[bend left=18] node {0-9} (DBLEXPF)
-        (DBLEXPU) edge[loop below] node {\_} ()
-        (DBLEXPF) edge node {d, D} (DBLSF);
+        (start) edge[bend right=15] node[bottom label, pos=0.75] {|} (or0)
+        (or0)   edge                node[bottom label] {|} (orf)
+
+        (start) edge[bend right=18] node[bottom label, pos=0.79] {=} (ass0)
+        (ass0)  edge                node[bottom label] {=} (eqf)
+
+        (start) edge[bend right=22] node[bottom label, pos=0.83] {<} (lt0)
+        (lt0)   edge                node[bottom label] {=} (ltef)
+
+        (start) edge[bend right=26] node[bottom label, pos=0.86] {>} (gt0)
+        (gt0)   edge                node[bottom label] {=} (gtef)
+
+        (start) edge[bend right=30] node[bottom label, pos=0.89] {!} (not0)
+        (not0)  edge                node[bottom label] {=} (notef);
+
+    % Hrany - identifikator
+    \path
+        (start) edge                node[edge label, left] {\_} (under)
+        (start) edge[bend right=14] node[edge label, right] {a-z, A-Z, @} (ident)
+        (under) edge                node[edge label, above left] {a-z, A-Z, 0-9, \_} (ident)
+        (ident) edge[loop above]    node[edge label] {a-z, A-Z, 0-9, \_} (ident);
+
+    % Hrany - retezce
+    \path
+        (start) edge[bend left=10]                       node[edge label, above left, pos=0.55] {\char34} (lstr0)
+        (lstr0) edge[in=-35, out=-70, looseness=3.6]     node[edge label, below right] {a-z, A-Z, 0-9, isspace} (lstr0)
+        (lstr0) edge[bend left=22]                       node[edge label, left] {\textbackslash} (lstr1)
+        (lstr1) edge[bend left=22]                       node[edge label, right] {\textbackslash, n, t, r} (lstr0)
+        (lstr0) edge                                     node[edge label, above] {\char34} (lstrf)
+        (lstrf) edge                                     node[edge label, right] {\char34} (mstr0)
+        (mstr0) edge[loop right]                         node[edge label] {[\^{}\char34]} (mstr0)
+        (mstr0) edge                                     node[edge label, right] {\char34\char34\char34} (mstrf);
+
+    % Hrany - deleni a komentare
+    \path
+        (start) edge                                     node[edge label, above] {/} (divf)
+        (divf)  edge                                     node[edge label, above left] {/} (lcom0)
+        (lcom0) edge[in=115, out=80, looseness=3.5]      node[edge label, above] {[\^{}\textbackslash n\textbackslash r EOF]} (lcom0)
+        (lcom0) edge                                     node[edge label, right] {\textbackslash n, \textbackslash r, EOF} (lcomf)
+
+        (divf)  edge[blue edge]                          node[edge label, left] {*, count++} (bcom0)
+        (bcom0) edge[in=165, out=130, looseness=3.5]     node[edge label, left] {[\^{}*/]} (bcom0)
+
+        (bcom0) edge[bend right=20]                      node[edge label, left] {/} (bcomn)
+        (bcomn) edge[bend right=20]                      node[edge label, right] {[\^{}*]} (bcom0)
+        (bcomn) edge[blue edge]                          node[edge label, below right] {*, count++} (bcom1)
+
+        (bcom0) edge[bend left=15]                       node[edge label, above] {*} (bcom1)
+        (bcom1) edge[bend left=15]                       node[edge label, below] {[\^{}*/]} (bcom0)
+        (bcom1) edge[red edge, bend right=42]            node[edge label, above] {/, count--} (bcom0)
+        (bcom1) edge[in=85, out=50, looseness=3.5]       node[edge label, above right] {*} (bcom1)
+        (bcom1) edge[green edge]                         node[edge label, above] {/, count == 0} (bcomf);
 \end{tikzpicture}%
 }
-\caption{Část konečného automatu pro číselné literály}
-\end{figure}
-
-\clearpage
-
-% ==================== 3. IDENTIFIKÁTORY, OPERÁTORY A ODDĚLOVAČE ====================
-\begin{figure}[htbp]
-\centering
-\resizebox{\textwidth}{!}{%
-\begin{tikzpicture}[fsm]
-    \node[state, initial]   (START) at (0, 0)      {STATE\_\\START};
-
-    % Levý sloupec - jednoznakové tokeny
-    \node[state, accepting] (COLF)  at (-5.0, 5.4) {COLON\_F};
-    \node[state, accepting] (SEMIF) at (-5.0, 3.6) {SEMICOLON\_F};
-    \node[state, accepting] (CBRF)  at (-5.0, 1.8) {CLOSING\_\\BRACE\_F};
-    \node[state, accepting] (COMF)  at (-5.0, -0.6){COMMA\_F};
-    \node[state, accepting] (PLUF)  at (-5.0, -2.4){PLUS\_F};
-    \node[state, accepting] (MULF)  at (-5.0, -4.2){MULTIPLI-\\CATION\_F};
-    \node[state, accepting] (MINF)  at (-5.0, -6.0){MINUS\_F};
-
-    % Pravá strana - identifikátory a dvouznakové operátory
-    \node[state]            (UNDER) at (4.6, 5.6)  {UNDER-\\SCORE};
-    \node[state, accepting] (IDF)   at (11.2, 3.8) {IDENTI-\\FIER\_F};
-
-    \node[state, accepting] (UNITU) at (5.2, 0.8)  {UNIT\_\\UNFINISHED\_F};
-    \node[state, accepting] (UNITF) at (11.2, 0.8) {UNIT\_F};
-
-    \node[state, accepting] (ASSF)  at (5.2, -1.1) {ASSIG-\\MENT\_F};
-    \node[state, accepting] (EQF)   at (11.2, -1.1){EQUALS\_F};
-
-    \node[state, accepting] (LTF)   at (5.2, -3.0) {LESS\_\\THAN\_F};
-    \node[state, accepting] (LTEF)  at (11.2, -3.0){LESS\_THAN\_\\EQUALS\_F};
-
-    \node[state, accepting] (MTF)   at (5.2, -4.9) {MORE\_\\THAN\_F};
-    \node[state, accepting] (MTEF)  at (11.2, -4.9){MORE\_THAN\_\\EQUALS\_F};
-
-    \node[state]            (NEQU)  at (5.2, -6.8) {NOT\_EQUAL\_\\UNFINISHED};
-    \node[state, accepting] (NEQF)  at (11.2, -6.8){NOT\_\\EQUALS\_F};
-
-    \path
-        % Jednoznakové tokeny
-        (START) edge[swap] node {:} (COLF)
-        (START) edge[swap] node {;} (SEMIF)
-        (START) edge[swap] node {)} (CBRF)
-        (START) edge node {,} (COMF)
-        (START) edge node {+} (PLUF)
-        (START) edge node {*} (MULF)
-        (START) edge node {-} (MINF)
-
-        % Identifikátory
-        (START) edge node {\_} (UNDER)
-        (START) edge[bend left=10] node {a-z, A-Z, @} (IDF)
-        (UNDER) edge node {a-z, A-Z, 0-9, \_} (IDF)
-        (IDF)   edge[loop right] node {a-z, A-Z, 0-9, \_} ()
-
-        % Unit a dvouznakové operátory
-        (START) edge node {(} (UNITU)
-        (UNITU) edge node {)} (UNITF)
-
-        (START) edge node {=} (ASSF)
-        (ASSF)  edge node {=} (EQF)
-
-        (START) edge node {$<$} (LTF)
-        (LTF)   edge node {=} (LTEF)
-
-        (START) edge node {$>$} (MTF)
-        (MTF)   edge node {=} (MTEF)
-
-        (START) edge node {!} (NEQU)
-        (NEQU)  edge node {=} (NEQF);
-\end{tikzpicture}%
-}
-\caption{Část konečného automatu pro identifikátory, operátory a oddělovače}
+\caption{barevně vyznačené přechody značí část zásobníkového automatu}
 \end{figure}

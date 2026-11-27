@@ -1,0 +1,128 @@
+\section{Tabulka symbolů}
+\subsection{Vysvětlení atributů symbolů}
+\noindent
+\begin{tabularx}{\textwidth}{@{} p{0.24\textwidth} X X @{}}
+\toprule
+\textbf{Položka struktury} & \textbf{Význam pro proměnné \newline/ konstanty} & \textbf{Význam pro funkce} \\
+\midrule
+
+\texttt{char *identifier} & 
+název proměnné nebo konstanty & 
+identifikátor/název funkce\\
+\addlinespace[1em]
+
+\texttt{sym\_type\_t type} & 
+datový typ proměnné nebo konstanty & 
+návratový datový typ funkce \\
+\addlinespace[1em]
+
+\texttt{int arg\_count} & 
+u proměnné se nepoužívá, nastaveno na -1 & 
+počet formálních parametrů funkce \\
+\addlinespace[1em]
+
+\texttt{sym\_type\_t *arg\_type} & 
+u proměnné ukazatel na \texttt{NULL} & 
+dynamické pole datových typů jednotlivých parametrů funkce \\
+\addlinespace[1em]
+
+\texttt{char constant} & 
+příznak 1 pro konstantu, 0 pro měnitelnou proměnnou & 
+u funkce nepoužito / u vestavěných funkcí 1 \\
+\addlinespace[1em]
+
+\texttt{char initialized} & 
+příznak, zda už byla proměnná inicializována & 
+příznak, zda již byla funkce definována, nebo se jedná o spekulativní záznam\\
+
+\bottomrule
+\end{tabularx}
+\subsection{Přidávání do tabulky} 
+
+\par O tvorbu tabulky se stará syntaktický analyzátor, který ji pak následovně bude používat při tvorbě vnitřního kódu. Tahle ukázka se zabývá pouze práce s tabulkou a nereprezentuje skutečnou práci syntaktického analyzátoru
+
+\subsubsection{Proměnná/konstanta}
+
+
+\vspace{1.5em}
+
+
+\noindent
+\begin{minipage}[c]{0.35\textwidth}
+\texttt{var res : Double = num}
+\end{minipage}%
+\hfill
+\begin{minipage}[c]{0.62\textwidth}
+\begin{tabular}{r |c| l}
+\addlinespace[0.5em]
+\cline{2-2}
+{\texttt{[3]}} & \hspace{2.5em} \textit{volné místo} \hspace{2.5em} & \\
+\cline{2-2}
+{\textbf{\texttt{[2]}}} & \textit{volné místo} \\
+\cline{2-2}
+{\texttt{[1]}} & \textit{volné místo} & \\
+\cline{2-2}
+\textcolor{accent}{\texttt{[0]}} & key num & $\leftarrow$ {dno/top zásobníku} \\
+\cline{2-2}
+\end{tabular}
+\end{minipage}
+\vspace{1.5em}
+
+\vspace{1.5em}
+\begin{tabularx}{\textwidth}{@{} p{0.22\textwidth} X @{}}
+\toprule
+\textbf{krok} & \textbf{Popis činnosti} \\
+\midrule
+\texttt{var} & V tento moment si ukládá Syntaktický analyzátor, že bude zapisovat do tabulky znaků proměnnou\\
+\addlinespace[0.6em]
+\texttt{res} & V tento moment listuje zásobníkem aktuálně deklarovaných proměnných, pokud má v daném bloku už deklarovanou proměnnou se stejným názvem (nevadí pokud by stínil proměnnou/konstantu z nadřazeného bloku), v případě ,že ano jedná se o chybu, v jiném případě vola funkci \texttt{sym\_insert()} a nově získaný klíč si uloží do zásobníku\\
+\addlinespace[0.6em]
+\texttt{:} & Syntaktický analyzátor zjišťuje, že příští symbol bude typ proměnné  \\
+\addlinespace[0.6em]
+\texttt{Double} & zavolá instrukci \texttt{sym\_set\_type\_t()} \\
+\addlinespace[0.6em]
+\texttt{=} &  zavolá instrukci \texttt{sym\_set\_initilized} \\
+\addlinespace[0.6em]
+\texttt{num} & V tento moment listuje zásobníkem aktuálně deklarovaných proměnných, pokud má v zásobníku  proměnnou se stejným názvem, v případě ,že ano zkontroluje zda její typ shoduje s typem \texttt{var} a zda byla již inicializována, v případě porušení jakékoliv podmínky jedná se o chybu\\
+\bottomrule 
+\end{tabularx}
+
+\subsubsection{Funkce}
+\vspace{1.5em}\vspace{1.5em}
+\texttt{def square\_root(num : Double, acc : Double): Double =}
+\vspace{1.5em}\vspace{1.5em}
+\par funkce fungují stejně jako proměnné a konstanty jediný rozdíl je, že nemusí v danou chvíli existovat, toto řešíme pomocí spekulativního záznamu o funkci, proto bych doporučil mít zásobník a linked list,  a v něm si uchovávat klíče těchto funkcí, na konci programu tyto funkce projet a zjistit zda byly definovány (initialized), samozřejmě můžeme také při běhu programu tyto funkce odstraňovat kdykoliv je definujeme, konec konců budeme muset tento list procházet kdykoliv přidáváme novou funkci.
+\vspace{1.5em}
+
+
+\begin{tabularx}{\textwidth}{@{} p{0.22\textwidth} X @{}}
+\toprule
+\textbf{krok} & \textbf{Popis činnosti} \\
+\midrule
+\texttt{def} & v tento moment si ukládá Syntaktický analyzátor, že bude zapisovat do tabulky znaků funkci\\
+\addlinespace[0.6em]
+\texttt{ square\_root} & v tento moment listuje zásobníkem aktuálně deklarovaných symbolů, v případě že má nějaký jedná se o chybu, v jiném případě ještě kontroluje list spekulativních funkcí, pokud v tomto listě je předá klíč do zásobníku a vymaže ji z listu (poté bude kontrolovat zda typy argumentů odpovídají),pokud ne vola funkci \texttt{sym\_insert()} a nově získaný klíč si uloží do zásobníku\\
+\addlinespace[0.6em]
+\texttt{} &  zavolá instrukci \texttt{sym\_set\_initilized} \\ 
+\addlinespace[0.6em]
+\texttt{(} & Syntaktický analyzátor začne přidávat jednotlivé argumenty do tabulky symbolů  a sestavovat pole typů argumentů  \\
+\addlinespace[0.6em]
+\texttt{)} &  zavolá instrukci \texttt{sym\_set\_arg()} \\
+\addlinespace[0.6em]
+\addlinespace[0.6em]
+\texttt{Double} & zavolá instrukci \texttt{sym\_set\_type\_t()} \\
+\bottomrule 
+\end{tabularx}
+
+\subsection{Specifika implementace tabulky symbolů}
+Tabulka má při inicializaci minimální velikost 51 znaků a její velikost je za účelem vyřešení případných kolizí lichá. Velikost tabulky je statická a proto byla nastavena na výchozí hodnotu 1025.
+
+Pro hashování se používá DJB2 algoritmus s počáteční hodnotou 5381, který efektivně distribuuje řetězcové identifikátory do rozsahu tabulky.
+
+Řešení kolizí je implementováno formou otevřeného adresování. Při kolizi se index posouvá o 2 pozice \texttt{index = (index + 2) \% tab->table\_size}, dokud nenalezne volné místo nebo nezacelí cyklus.
+
+Automaticky registruje 27 klíčových slov a standardní vestavěné funkce
+
+Kvůli možnosti zastínění se v tabulce symbolů nezabraňuje vkládání symbolů se stejným identifikátorem, k jednotlivým symbolům se pak přistupuje pomocí klíčů a sady getrů a setů pro jednotlivé parametry.
+
+V této části byly využity následující moduly: symtable.h/c implementace tabulky symbolů

@@ -1,2 +1,143 @@
 \section{Syntaktická analýza}
-...
+Syntaktickou analýzu jsme implementovali prostřednictvím rekurzivního sestupu pro všeobecná pravidla gramatiky a pomocí precedenční SA s využitím precedenční tabulky pro výrazy.
+\subsection{Rekurzivní sestup}
+Pro většinu\footnote{Některá pravidla jsou sloučena do jedné funkce nebo řešena více funkcemi} neterminálů v gramatice existuje v implementaci korespondující funkce.
+Níže je uvedena gramatika, která byla sestrojena na základě popisu jazyka IFJ26 a která byla v projektu využita. Gramatika je téměř LL(1). 
+Existuje však několik problémů, které jako důsledek návrhu řešení, alespoň v teoretické rovině, zabraňují tomu, aby se gramatika stala LL(1). 
+Tyto problémy jsou v praktické implementaci vyřešeny. Namísto např. tokenů \texttt{INDENT} a \texttt{DEDENT} si každý token ukládá svou úroveň odsazení. 
+Ta je poté v patřičných situacích porovnána s úrovní odsazení aktuálního rozsahu platnosti.
+Vzhledem k jednotnému tokenu pro identifikátory jsou klíčová slova rozpoznána pomocí vyhledání v tabulce symbolů. 
+Problém visícího \texttt{else} je vyřešen prostřednictvím kontroly odsazení vzhledem k nejbližšímu \texttt{if}.
+Gramatika tedy chybějící prvky obsahuje implicitně a není potřeba je v pravidlech uvádět. Syntaktický analyzátor provádí během svého průběhu sémantické kontroly a generuje tříadresný kód. V této části byly využity následující moduly: helpful\_structures.h/.c - nápomocné struktury zásobníku a double linked listu, parser.h/.c - hlavní zdrojový soubor syntaktické analýzy
+
+\subsubsection{LL gramatika}\footnote{Čísla pořadí odpovídají číslům v LL tabulce}
+\begin{enumerate}\small
+\setlength\itemsep{0pt}
+\item $\textit{program} \to \textit{prolog}\ \textit{seznam\_funkci}$
+\item $\textit{seznam\_funkci} \to \textit{definice\_funkce}\ \textit{seznam\_funkci}$
+\item $\textit{seznam\_funkci} \to \varepsilon$
+\item $\textit{definice\_funkce} \to \textit{je\_main}\ \textit{def}\ \textit{id}\ \textit{(}\ \textit{params}\ \textit{)}\ \textit{typ\_opt}\ \textit{=}\ \textit{blok}$
+\item $\textit{blok} \to \textit{prikazy}$
+\item $\textit{prikazy} \to \textit{prikaz}\ \textit{prikazy\_zbytek}$
+\item $\textit{prikazy} \to \textit{Unit}$
+\item $\textit{prikazy\_zbytek} \to \textit{;}\ \textit{stredniky\_opt}\ \textit{prikazy}$
+\item $\textit{prikazy\_zbytek} \to \varepsilon$
+\item $\textit{hodnota} \to \textit{if\_hodnota}$
+\item $\textit{hodnota} \to \textit{psa\_hodnota}$
+\item $\textit{if\_hodnota} \to \textit{if}\ \textit{psa\_hodnota}\ \textit{then}\ \textit{psa\_hodnota}\ \textit{else}\ \textit{psa\_hodnota}$
+\item $\textit{prikaz} \to \textit{return}\ \textit{hodnota\_opt}$
+\item $\textit{prikaz} \to \textit{deklarace\_promenne}$
+\item $\textit{prikaz} \to \textit{id\_prikaz}$
+\item $\textit{prikaz} \to \textit{cyklus}$
+\item $\textit{prikaz} \to \textit{vetveni}$
+\item $\textit{id\_prikaz} \to \textit{id}\ \textit{id\_prikaz\_rest}$
+\item $\textit{id\_prikaz\_rest} \to \textit{=}\ \textit{hodnota}$
+\item $\textit{id\_prikaz\_rest} \to \textit{(}\ \textit{argumenty}\ \textit{)}$
+\item $\textit{vetveni} \to \textit{if}\ \textit{hodnota}\ \textit{then}\ \textit{blok}\ \textit{else\_opt}$
+\item $\textit{else\_opt} \to \textit{else}\ \textit{stredniky\_opt}\ \textit{blok}$
+\item $\textit{else\_opt} \to \varepsilon$
+\item $\textit{cyklus} \to \textit{while}\ \textit{hodnota}\ \textit{do}\ \textit{blok}$
+\item $\textit{cyklus} \to \textit{for}\ \textit{id}\ \textit{<-}\ \textit{hodnota}\ \textit{range\_spec}\ \textit{guards}\ \textit{do}\ \textit{blok}$
+\item $\textit{range\_spec} \to \textit{to}\ \textit{hodnota}\ \textit{by\_opt}$
+\item $\textit{range\_spec} \to \textit{until}\ \textit{hodnota}$
+\item $\textit{by\_opt} \to \textit{by}\ \textit{hodnota}$
+\item $\textit{by\_opt} \to \varepsilon$
+\item $\textit{guards} \to \textit{if}\ \textit{hodnota}\ \textit{guards}$
+\item $\textit{guards} \to \varepsilon$
+\item $\textit{params} \to \textit{param}\ \textit{rest\_params}$
+\item $\textit{params} \to \varepsilon$
+\item $\textit{rest\_params} \to \textit{,}\ \textit{param}\ \textit{rest\_params}$
+\item $\textit{rest\_params} \to \varepsilon$
+\item $\textit{param} \to \textit{id}\ \textit{:}\ \textit{type}$
+\item $\textit{argumenty} \to \textit{hodnota}\ \textit{rest\_args}$
+\item $\textit{argumenty} \to \varepsilon$
+\item $\textit{rest\_args} \to \textit{,}\ \textit{hodnota}\ \textit{rest\_args}$
+\item $\textit{rest\_args} \to \varepsilon$
+\item $\textit{deklarace\_promenne} \to \textit{var\_val}\ \textit{id}\ \textit{typ\_opt}\ \textit{=}\ \textit{hodnota}$
+\item $\textit{typ\_opt} \to \textit{:}\ \textit{type}$
+\item $\textit{typ\_opt} \to \varepsilon$
+\item $\textit{var\_val} \to \textit{var}$
+\item $\textit{var\_val} \to \textit{val}$
+\item $\textit{je\_main} \to \textit{@main}$
+\item $\textit{je\_main} \to \varepsilon$
+\item $\textit{stredniky\_opt} \to \textit{;}\ \textit{stredniky\_opt}$
+\item $\textit{stredniky\_opt} \to \varepsilon$
+\item $\textit{type} \to \textit{Unit\_t}$
+\item $\textit{type} \to \textit{Double}$
+\item $\textit{type} \to \textit{Int}$
+\item $\textit{type} \to \textit{String}$
+\item $\textit{type} \to \textit{Boolean}$
+\item $\textit{hodnota\_opt} \to \textit{hodnota}$
+\item $\textit{hodnota\_opt} \to \varepsilon$
+\end{enumerate}
+
+\subsubsection{LL tabulka}
+\begin{landscape}
+\resizebox{\linewidth}{!}
+{
+\begin{tabular}{l *{31}{c}}
+\toprule
+        & \$ & prolog & def & id & ( & ) & = & Unit & ; & psa\_hodnota & if & then & else & return & while & do & for & $<$- & to & until & by & \texttt{,} & : & var & val & @main & Unit\_t & Double & Int & String & Boolean\\
+\midrule
+\textit{program} &  & 1 &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\textit{seznam\_funkci} & 3 &  & 2 &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  & 2 &  &  &  &  &  \\
+\textit{definice\_funkce} &  &  & 4 &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  & 4 &  &  &  &  &  \\
+\textit{blok} &  &  &  & 5 &  &  &  & 5 &  &  & 5 &  &  & 5 & 5 &  & 5 &  &  &  &  &  &  & 5 & 5 &  &  &  &  &  &  \\
+\textit{prikazy} &  &  &  & 6 &  &  &  & 7 &  &  & 6 &  &  & 6 & 6 &  & 6 &  &  &  &  &  &  & 6 & 6 &  &  &  &  &  &  \\
+\textit{prikazy\_zbytek} & 9 &  & 9 &  &  &  &  &  & \textcolor{invalidred}{8, 9} &  &  &  & 9 &  &  &  &  &  &  &  &  &  &  &  &  & 9 &  &  &  &  &  \\
+\textit{hodnota} &  &  &  &  &  &  &  &  &  & 11 & 10 &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\textit{if\_hodnota} &  &  &  &  &  &  &  &  &  &  & 12 &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\textit{prikaz} &  &  &  & 15 &  &  &  &  &  &  & 17 &  &  & 13 & 16 &  & 16 &  &  &  &  &  &  & 14 & 14 &  &  &  &  &  &  \\
+\textit{id\_prikaz} &  &  &  & 18 &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\textit{id\_prikaz\_rest} &  &  &  &  & 20 &  & 19 &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\textit{vetveni} &  &  &  &  &  &  &  &  &  &  & 21 &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\textit{else\_opt} & 23 &  & 23 &  &  &  &  &  & 23 &  &  &  & \textcolor{invalidred}{22, 23} &  &  &  &  &  &  &  &  &  &  &  &  & 23 &  &  &  &  &  \\
+\textit{cyklus} &  &  &  &  &  &  &  &  &  &  &  &  &  &  & 24 &  & 25 &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\textit{range\_spec} &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  & 26 & 27 &  &  &  &  &  &  &  &  &  &  &  \\
+\textit{by\_opt} &  &  &  &  &  &  &  &  &  &  & 29 &  &  &  &  & 29 &  &  &  &  & 28 &  &  &  &  &  &  &  &  &  &  \\
+\textit{guards} &  &  &  &  &  &  &  &  &  &  & 30 &  &  &  &  & 31 &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\textit{params} &  &  &  & 32 &  & 33 &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\textit{rest\_params} &  &  &  &  &  & 35 &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  & 34 &  &  &  &  &  &  &  &  &  \\
+\textit{param} &  &  &  & 36 &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\textit{argumenty} &  &  &  &  &  & 38 &  &  &  & 37 & 37 &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  \\
+\textit{rest\_args} &  &  &  &  &  & 40 &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  & 39 &  &  &  &  &  &  &  &  &  \\
+\textit{deklarace\_promenne} &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  & 41 & 41 &  &  &  &  &  &  \\
+\textit{typ\_opt} &  &  &  &  &  &  & 43 &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  & 42 &  &  &  &  &  &  &  &  \\
+\textit{var\_val} &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  & 44 & 45 &  &  &  &  &  &  \\
+\textit{je\_main} &  &  & 47 &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  & 46 &  &  &  &  &  \\
+\textit{stredniky\_opt} &  &  &  & 49 &  &  &  & 49 & 48 &  & 49 &  &  & 49 & 49 &  & 49 &  &  &  &  &  &  & 49 & 49 &  &  &  &  &  &  \\
+\textit{type} &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  &  & 50 & 51 & 52 & 53 & 54 \\
+\textit{hodnota\_opt} & 56 &  & 56 &  &  &  &  &  & 56 & 55 & 55 &  & 56 &  &  &  &  &  &  &  &  &  &  &  &  & 56 &  &  &  &  &  \\
+\bottomrule
+\end{tabular}
+}
+\end{landscape}
+
+\subsection{Precedenční syntaktická analýza}
+
+\begin{tabular}{l *{18}{c}}
+\toprule
+ & ! & \&\& & || & u- & * & / & + & - & < & <= & > & >= & == & != & i & ( & ) & \$ \\
+\midrule
+! & < & > & > & < & > & > & > & > & > & > & > & > & > & > & < & < & > & > \\
+\&\& & < & > & > & < & < & < & < & < & < & < & < & < & < & < & < & < & > & > \\
+|| & < & < & > & < & < & < & < & < & < & < & < & < & < & < & < & < & > & > \\
+u- & < & > & > & < & > & > & > & > & > & > & > & > & > & > & < & < & > & > \\
+* & < & > & > & < & > & > & > & > & > & > & > & > & > & > & < & < & > & > \\
+/ & < & > & > & < & > & > & > & > & > & > & > & > & > & > & < & < & > & > \\
++ & < & > & > & < & < & < & > & > & > & > & > & > & > & > & < & < & > & > \\
+- & < & > & > & < & < & < & > & > & > & > & > & > & > & > & < & < & > & > \\
+< & < & > & > & < & < & < & < & < &   &   &   &   &   &   & < & < & > & > \\
+<= & < & > & > & < & < & < & < & < &  &   &   &   &   &   & < & < & > & > \\
+> & < & > & > & < & < & < & < & < &   &   &   &   &   &   & < & < & > & > \\
+>= & < & > & > & < & < & < & < & < &  &   &   &   &   &   & < & < & > & > \\
+== & < & > & > & < & < & < & < & < &  &   &   &   &   &   & < & < & > & > \\
+!= & < & > & > & < & < & < & < & < &  &   &   &   &   &   & < & < & > & > \\
+i & > & > & > & > & > & > & > & > & > & > & > & > & > & > & & & > & > \\
+( & < & < & < & < & < & < & < & < & < & < & < & < & < & < & < & < & = & \\
+) & > & > & > & > & > & > & > & > & > & > & > & > & > & > & & & > & > \\
+\$ & < & < & < & < & < & < & < & < & < & < & < & < & < & < & < & < & & Úspěch\\
+\bottomrule
+\end{tabular}
+
+Precedenční syntaktická analýza výrazů z dola nahoru využívá statickou 2D tabulku \texttt{precedence\_table} a zásobník implementovaný polem, přičemž volání funkcí se rekurzivně řeší bokem. Během redukce pravidel ve \texttt{psa\_reduce} probíhá typová kontrola (včetně převodů mezi celými a desetinnými čísly) a rovnou se generuje tříadresný kód.

@@ -1,2 +1,24 @@
-\section{Vnitřní reprezentace a generace kódu}
-...
+\section{Mezikód a generování cílového kódu}
+
+\subsection{Trojadresný kód}
+3AC odděluje syntaktický analyzátor od cílového jazyka a překládá se skoro přímo do IFJcode26. Syntaktický analyzátor volá funkce z \texttt{ir.h}. Instrukce každé funkce jsou ve spojovém seznamu, nové instrukce se přidávají na konec a funkce jsou spolu v \texttt{IrProgram}.
+
+\subsection{Generování IFJcode26}
+Výstup generátoru kódu se zapisuje na standardní výstup \texttt{stdout}. Na začátku programu je globální proměnná \texttt{GF@\%ret} pro návratovou hodnotu funkcí, volání hlavní funkce a ukončení programu, funkce se vypisují až potom. Proměnné jsou vždy definovány na začátku funkce jen jednou pomocí \texttt{DEFVAR}, protože opakovaně definovat v cyklu by byla chyba, toto platí i pro dočasné proměnné. Operátory \texttt{<=, >=, !=} jsou vyřešeny pomocí použití opačného operátoru a instrukce \texttt{NOT}. Funkce bez \texttt{return} vracejí \texttt{nil}.
+
+\medskip
+Argumenty se ukládají na zásobník v opačném pořadí, volaná funkce si potom argumenty bere jako parametry funkce, tím se odstraní i ze zásobníku. Návratová hodnota funkce se ukládá do globální proměnné \texttt{GF@\%ret}. Každá funkce si tvoří svůj vlastní lokální rámec, který potom i sama zruší.
+
+% tabulka prefixů
+\begin{center}
+Tvary vygenerovaných jmen \\[4pt]
+    \begin{tabular}{ll}
+        \texttt{LF@x\$1} & proměnná z programu, za \texttt{\$} je číslo bloku \\
+        \texttt{LF@\$t1} & dočasná proměnná \\
+        \texttt{\$L1}    & návěští pro \texttt{if/while} \\
+        \texttt{\$print} & vestavěná funkce \\
+        \texttt{foo} & funkce z programu (bez prefixu) \\
+    \end{tabular}
+\end{center}
+\subsection{Vestavěné funkce}
+Interpret nezná vestavěné funkce, proto je generátor vypisuje na konci každého programu. Volají se stejně jako uživatelské funkce. Při neplatném vstupu vstupní funkce (např. \texttt{readInt}) vrátí své výchozí hodnoty, \texttt{subStr} při neplatném indexu ukončí celý program s chybovou hodnotou \texttt{40}.
