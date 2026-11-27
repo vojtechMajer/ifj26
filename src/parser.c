@@ -334,6 +334,10 @@ bool parse_fun_list(Parser_t *parser, Data_buff_t *data_buff,
   if (parser->current_token.type != EOF_TOKEN) {
     return false;
   }
+  if (parser->sp_functions.size > 0) {
+    set_parser_return_code(parser, UNDEFINED_ERR);
+    return false;
+  }
   return true;
 }
 bool parse_fun_def(Parser_t *parser, Data_buff_t *data_buff,
@@ -360,27 +364,22 @@ bool parse_fun_def(Parser_t *parser, Data_buff_t *data_buff,
   if (!scope_enter(parser, false)) {
     return false;
   }
+  char fun_name[200];
+  strcpy(fun_name, parser->current_token.data.string.data);
+
   ADVANCE_TOKEN();
 
+  unsigned int arg_count = 0;
+  sym_type_t types[MAG_MAX_SIZE];
   if (parser->current_token.type != UNIT_TOKEN) {
     if (parser->current_token.type != OPENING_BRACE_TOKEN) {
       return false;
     }
     ADVANCE_TOKEN();
-
-    sym_type_t types[MAG_MAX_SIZE];
-    unsigned int arg_count = 0;
+    
     if (!parse_fun_params(parser, data_buff, sym_table, input_stream, types,
                           &arg_count)) {
       return false;
-    }
-
-    sym_t *spec_func = find_speculative_function(parser, parser->current_token.data.string.data);
-    if (spec_func != NULL) {
-      if (!validate_speculative_match(parser, spec_func, types, arg_count)) {
-        return false; 
-      }
-      remove_speculative_function(parser, parser->current_token.data.string.data);
     }
 
     sym_set_arg(sym_table, key, arg_count, types);
@@ -412,6 +411,15 @@ bool parse_fun_def(Parser_t *parser, Data_buff_t *data_buff,
   if (!parse_block(parser, data_buff, sym_table, input_stream)) {
     return false;
   }
+
+  sym_t *spec_func = find_speculative_function(parser, fun_name);
+    if (spec_func != NULL) {
+      if (!validate_speculative_match(parser, spec_func, types, arg_count)) {
+        set_parser_return_code(parser, UNDEFINED_ERR);
+        return false; 
+      }
+      remove_speculative_function(parser, fun_name);
+    }
 
   return true;
 }
@@ -667,13 +675,13 @@ bool parse_id_command_rest(Parser_t *parser, Data_buff_t *data_buff,
         sym_lookup(sym_table, parser->current_token.data.string.data);
     if (sym_get_arg_count(sym_table, key) < 0 ||
         sym_get_arg_count(sym_table, key) == UINT_MAX) {
-      set_parser_return_code(parser, UNDEFINED_ERR);
-      return false;
+
+      find_or_create_speculative_function(parser, sym_table, parser->current_token.data.string.data);
     }
 
     sym_type_t return_type;
-    if (!psa_parse_function_call(parser, data_buff, sym_table, input_stream,
-                                 &return_type)) {
+    if (psa_parse_function_call(parser, data_buff, sym_table, input_stream,
+                                 &return_type) == -1) {
       return false;
     }
 
@@ -1133,7 +1141,7 @@ bool validate_speculative_match(Parser_t *parser, sym_t *spec_func, sym_type_t *
   for (unsigned int i = 0; i < real_count; i++) {
     if (spec_func->arg_type[i] != ANY && real_types[i] != ANY && 
         spec_func->arg_type[i] != real_types[i]) {
-      set_parser_return_code(parser, TYPE_ERR);
+      set_parser_return_code(parser, FUN_ARG_ERR);
       return false;
     }
   }

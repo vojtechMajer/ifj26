@@ -484,10 +484,8 @@ int psa(Parser_t *parser, Data_buff_t *data_buff, sym_table_t *sym_table,
       // reduces function call directly to E
       if (parser->current_token.type == IDENTIFIER_TOKEN &&
           parser->current_token.data.string.data != NULL) {
-        unsigned int fn_key =
-            sym_lookup(sym_table, parser->current_token.data.string.data);
-        if (is_key_valid(sym_table, fn_key) &&
-            sym_get_arg_count(sym_table, fn_key) >= 0) {
+
+        if (parser->next_token.type == UNIT_TOKEN || parser->next_token.type == OPENING_BRACE_TOKEN) {
           // there mustn be non terminal before func expression
           // E asd(67) -- missing operator
           if (stack.data[stack.top - 1].symbol_type == PSA_NON_TERMINAL) {
@@ -685,7 +683,7 @@ sym_t *find_or_create_speculative_function(Parser_t *parser, sym_table_t *sym_ta
   
   tmp->arg_count = 0;
   tmp->arg_type = NULL;
-  tmp->type = UNSET;
+  tmp->type = ANY;
 
   linked_list_insert(list, tmp);
   return tmp;
@@ -722,7 +720,6 @@ bool parse_speculative_arguments(Parser_t *parser, Data_buff_t *data_buff, sym_t
   }
 
   if (parser->current_token.type != CLOSING_BRACE_TOKEN) {
-    set_parser_return_code(parser, FUN_ARG_ERR);
     return false;
   }
 
@@ -758,7 +755,7 @@ bool validate_speculative_arguments(Parser_t *parser, Data_buff_t *data_buff, sy
 
       sym_type_t expected_type = tmp->arg_type[arg_index];
       if (expected_type != ANY && arg_type != ANY && expected_type != arg_type) {
-        set_parser_return_code(parser, TYPE_ERR);
+        set_parser_return_code(parser, FUN_ARG_ERR);
         return false;
       }
 
@@ -773,7 +770,6 @@ bool validate_speculative_arguments(Parser_t *parser, Data_buff_t *data_buff, sy
   }
 
   if (parser->current_token.type != CLOSING_BRACE_TOKEN || arg_index != tmp->arg_count) {
-    set_parser_return_code(parser, FUN_ARG_ERR);
     return false;
   }
 
