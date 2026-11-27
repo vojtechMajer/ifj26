@@ -30,11 +30,22 @@ typedef enum Token_Type_t {
   DIVISION_TOKEN          = STATE_DIVISION_F,
   COLON_TOKEN             = STATE_COLON_F,
   CLOSING_BRACE_TOKEN     = STATE_CLOSING_BRACE_F,
+  OPENING_BRACE_TOKEN     = STATE_UNIT_UNFINISHED_F, // (
   COMMA_TOKEN             = STATE_COMMA_F,
   SEMICOLON_TOKEN         = STATE_SEMICOLON_F,
   DOT_TOKEN               = STATE_DOUBLE_MISSING_DECIMAL_PART_DOT_F,
-  ASTERISK_TOKEN          = STATE_MULTIPLICATION_F
+  ASTERISK_TOKEN          = STATE_MULTIPLICATION_F,
+  AND_TOKEN               = STATE_AND_F,
+  OR_TOKEN                = STATE_OR_F,
+  NOT_TOKEN               = STATE_NOT_F,
+  EOF_TOKEN,
 } Token_Type_t;
+
+typedef enum NL_Options_t{
+NL_REQUIRED,
+NL_FORBIDDEN,
+NL_OPTIONAL
+}NL_Options_t;
 
 typedef struct String_t {
   char *data;
@@ -51,6 +62,7 @@ typedef struct Token_t {
   Token_Type_t type;
   Token_Data_t data;
   int indentation;
+  bool first_on_line;
 } Token_t;
 
 typedef struct data_buff
@@ -67,9 +79,9 @@ typedef struct data_buff
  * 
  * @param in input stream
  * @param data_buff initialized data_buff (data_buff_init)  
- * @return Token_t resulting token 
+ * @return Token_t resulting token {.type=INVALID_TOKEN}
  */
-Token_t get_token(FILE *in, Data_buff_t* data_buff);
+Token_t get_token(FILE *in, Data_buff_t* data_buff, NL_Options_t new_line_opt);
 
 /**
  * @brief checks if import is used and nothing was used before it
@@ -122,9 +134,10 @@ void data_buff_free(Data_buff_t* data_buff);
  * @param data_buff 
  * @param read_new_line bool check for determining wheter multi line string results to TOKEN_SPACE or TOKEN_NEW_LINE
  * @param indentation 
+ * @param first_on_line
  * @return Token_t final token
  */
-Token_t token_create(State_t state, Data_buff_t *data_buff, bool read_new_line, unsigned int indentation);
+Token_t token_create(State_t state, Data_buff_t *data_buff, bool read_new_line, unsigned int indentation, bool first_on_line);
 
 /**
  * @brief frees token allocated string data if toekn was already empty does nothing

@@ -1,6 +1,9 @@
 #ifndef HELPFUL_STRUCTURES_H
 #define HELPFUL_STRUCTURES_H
-
+/**
+ * Author: Jan Rojíček
+ * This header file defines the data structures and functions for double linked list and stack
+ */
 #define MAG_MAX_SIZE 25
 
 struct node {
@@ -29,6 +32,7 @@ char is_stack_empty(stack_t *s);
 void stack_push(stack_t *s, void* p);
 void* stack_pop(stack_t *s);
 void* stack_peek(stack_t *s);
+void* stack_access(stack_t* s, unsigned int index);
 
 int linked_list_init(linked_list_t* list);
 char linked_list_insert(linked_list_t* list, void* p);

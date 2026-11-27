@@ -192,16 +192,16 @@ sym_type_t sym_get_type_t(sym_table_t *tab, unsigned int key) {
 }
 
 char keywords_init(sym_table_t *tab) {
-  if (tab == NULL || tab->table_size < 24)
+  if (tab == NULL || tab->table_size < 27)
     return 0;
-  unsigned int keys[24];
-  keys[21] = sym_insert(tab, "def");
+  unsigned int keys[27];
+  keys[26] = sym_insert(tab, "def");
   keys[0] = sym_insert(tab, "do");
   keys[1] = sym_insert(tab, "Double");
   keys[2] = sym_insert(tab, "else");
   keys[3] = sym_insert(tab, "if");
   keys[4] = sym_insert(tab, "import");
-  keys[5] = sym_insert(tab, "int");
+  keys[5] = sym_insert(tab, "Int");
   keys[6] = sym_insert(tab, "return");
   keys[7] = sym_insert(tab, "String");
   keys[8] = sym_insert(tab, "then");
@@ -218,9 +218,12 @@ char keywords_init(sym_table_t *tab) {
   keys[18] = sym_insert(tab, "List");
   keys[19] = sym_insert(tab, "match");
   keys[20] = sym_insert(tab, "type");
-  keys[22] = sym_insert(tab, "true");
   keys[21] = sym_insert(tab, "false");
-  for (size_t i = 0; i < 24; i++) {
+  keys[22] = sym_insert(tab, "true");
+  keys[23] = sym_insert(tab, "to");
+  keys[24] = sym_insert(tab, "until");
+  keys[25] = sym_insert(tab, "by");
+  for (size_t i = 0; i < 27; i++) {
     sym_set_type_t(tab, keys[i], KEYWORD);
   }
   return 1;
