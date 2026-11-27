@@ -38,7 +38,7 @@ TEST test_get_token_integers(void) {
 TEST test_get_token_doubles(void) {
 
     FILE* f = fopen("./test_1", "w+");
-    fprintf(f, "67.42 0.0__0 10e-3__0"); 
+    fprintf(f, "67.42 0.0__0 10e-30"); 
     rewind(f);
     Data_buff_t data_buff = data_buff_init(DATA_BUFF_BASE_CAP);
 

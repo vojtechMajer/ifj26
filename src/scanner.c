@@ -53,15 +53,47 @@ Token_t get_token(FILE *in, Data_buff_t *data_buff, NL_Options_t new_line_opt) {
     if (read_symbol == '\n')
       new_line_read = true;
 
-    if (data_buff_should_add(curr_state, read_symbol)) {
-      if (data_buff_add_char(data_buff, read_symbol) == -1)
-        return (Token_t){MEMORY_ERROR};
+    // waiting for escape sequence
+    if (curr_state == STATE_LINE_STRING_1) {
+      if (next_state != STATE_ERROR) {
+        char escape;
+        switch (read_symbol) {
+        case 'n':
+          escape = '\n';
+          break;
+        case 't':
+          escape = '\t';
+          break;
+        case 'r':
+          escape = '\r';
+          break;
+        case '\\':
+          escape = '\\';
+          break;
+        case '"':
+          escape = '"';
+          break;
+        default:
+          escape = read_symbol;
+          break;
+        }
+        if (data_buff_add_char(data_buff, escape) == -1)
+          return (Token_t){MEMORY_ERROR};
+      }
+    } else if (next_state != STATE_LINE_STRING_1) {
+      if (data_buff_should_add(curr_state, read_symbol)) {
+        if (data_buff_add_char(data_buff, read_symbol) == -1)
+          return (Token_t){MEMORY_ERROR};
+      }
     }
 
     if (next_state == STATE_ERROR) {
       ungetc(read_symbol, in);
 
-      if (data_buff_should_add(curr_state, read_symbol))
+      // won't store / and escape char after it
+      if (curr_state != STATE_LINE_STRING_1 &&
+          next_state != STATE_LINE_STRING_1 &&
+          data_buff_should_add(curr_state, read_symbol))
         data_buff->size--; // unget symbol from data_buff
 
       Token_t token = token_create(curr_state, data_buff, new_line_read,
