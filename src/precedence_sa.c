@@ -454,48 +454,13 @@ int psa_reduce(Stack_t *stack, sym_table_t *sym_table, Return_Code_t *code,
                 operand_b);
         break;
       case AND_TOKEN: {
-        int false_lbl = ir_label_new();
-        int end_lbl = ir_label_new();
-        ir_emit(parser->current_func, I_JUMPIFFALSE, opr_label(false_lbl),
-                operand_a, opr_none());
-        ir_emit(parser->current_func, I_JUMPIFFALSE, opr_label(false_lbl),
-                operand_b, opr_none());
-        ir_emit(parser->current_func, I_MOVE, result_operand, opr_bool(true),
-                opr_none());
-        ir_emit(parser->current_func, I_JUMP, opr_label(end_lbl), opr_none(),
-                opr_none());
-        ir_emit(parser->current_func, I_LABEL, opr_label(false_lbl), opr_none(),
-                opr_none());
-        ir_emit(parser->current_func, I_MOVE, result_operand, opr_bool(false),
-                opr_none());
-        ir_emit(parser->current_func, I_LABEL, opr_label(end_lbl), opr_none(),
-                opr_none());
+        ir_emit(parser->current_func, I_AND, result_operand, operand_a,
+                operand_b);
         break;
       }
       case OR_TOKEN: {
-        int check_b_lbl = ir_label_new();
-        int false_lbl = ir_label_new();
-        int end_lbl = ir_label_new();
-        ir_emit(parser->current_func, I_JUMPIFFALSE, opr_label(check_b_lbl),
-                operand_a, opr_none());
-        ir_emit(parser->current_func, I_MOVE, result_operand, opr_bool(true),
-                opr_none());
-        ir_emit(parser->current_func, I_JUMP, opr_label(end_lbl), opr_none(),
-                opr_none());
-        ir_emit(parser->current_func, I_LABEL, opr_label(check_b_lbl),
-                opr_none(), opr_none());
-        ir_emit(parser->current_func, I_JUMPIFFALSE, opr_label(false_lbl),
-                operand_b, opr_none());
-        ir_emit(parser->current_func, I_MOVE, result_operand, opr_bool(true),
-                opr_none());
-        ir_emit(parser->current_func, I_JUMP, opr_label(end_lbl), opr_none(),
-                opr_none());
-        ir_emit(parser->current_func, I_LABEL, opr_label(false_lbl), opr_none(),
-                opr_none());
-        ir_emit(parser->current_func, I_MOVE, result_operand, opr_bool(false),
-                opr_none());
-        ir_emit(parser->current_func, I_LABEL, opr_label(end_lbl), opr_none(),
-                opr_none());
+        ir_emit(parser->current_func, I_AND, result_operand, operand_a,
+                operand_b);
         break;
       }
       default:
