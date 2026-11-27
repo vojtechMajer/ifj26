@@ -119,17 +119,35 @@ static void gen_builtins_readDouble(FILE *out) {
   fprintf(out, "RETURN\n");
 }
 
-static void gen_builtins_strLength(FILE *out) {
-  fprintf(out, "LABEL $strLength\n");
-  fprintf(out, "CREATEFRAME\n");
-  fprintf(out, "PUSHFRAME\n");
-  fprintf(out, "DEFVAR LF@a\n");
-  fprintf(out, "DEFVAR LF@r\n");
-  fprintf(out, "POPS LF@a\n");
-  fprintf(out, "STRLEN LF@r LF@a\n");
-  fprintf(out, "MOVE GF@%%ret LF@r\n");
-  fprintf(out, "POPFRAME\n");
-  fprintf(out, "RETURN\n");
+static void gen_builtins_readBoolean(FILE *out)
+{
+    fprintf(out, "LABEL $readBoolean\n");
+    fprintf(out, "CREATEFRAME\n");
+    fprintf(out, "PUSHFRAME\n");
+    fprintf(out, "DEFVAR LF@b\n");
+    fprintf(out, "DEFVAR LF@t\n");
+    fprintf(out, "READ LF@b bool\n");
+    fprintf(out, "TYPE LF@t LF@b\n");
+    fprintf(out, "JUMPIFNEQ $readBoolean$end LF@t string@nil\n");
+    fprintf(out, "MOVE LF@b bool@false\n");
+    fprintf(out, "LABEL $readBoolean$end\n");
+    fprintf(out, "MOVE GF@%%ret LF@b\n");
+    fprintf(out, "POPFRAME\n");
+    fprintf(out, "RETURN\n");
+}
+
+static void gen_builtins_strLength(FILE *out)
+{
+    fprintf(out, "LABEL $strLength\n");
+    fprintf(out, "CREATEFRAME\n");
+    fprintf(out, "PUSHFRAME\n");
+    fprintf(out, "DEFVAR LF@a\n");
+    fprintf(out, "DEFVAR LF@r\n");
+    fprintf(out, "POPS LF@a\n");
+    fprintf(out, "STRLEN LF@r LF@a\n");
+    fprintf(out, "MOVE GF@%%ret LF@r\n");
+    fprintf(out, "POPFRAME\n");
+    fprintf(out, "RETURN\n");
 }
 
 static void gen_builtins_toInt(FILE *out) {
@@ -421,41 +439,47 @@ void gen_instr(FILE *out, Instr *ins) {
     emit2(out, "NOT", ins->dst, ins->a);
     break;
 
-  case I_LABEL:
-    emit1(out, "LABEL", ins->dst);
-    break;
-  case I_JUMP:
-    emit1(out, "JUMP", ins->dst);
-    break;
-
-  case I_PUSH_ARG:
-    fprintf(out, "PUSHS ");
-    operand_print(out, ins->a);
-    fprintf(out, "\n");
-    break;
-  case I_CALL:
-    fprintf(out, "CALL ");
-    operand_print(out, ins->a);
-    fprintf(out, "\n");
-    if (ins->dst.kind != OPR_NONE) {
-      fprintf(out, "MOVE ");
-      operand_print(out, ins->dst);
-      fprintf(out, " GF@%%ret\n");
+        case  I_LABEL:
+            emit1(out, "LABEL", ins->dst);
+            break;
+        case  I_JUMP:
+            emit1(out, "JUMP", ins->dst);
+            break;
+        
+        case  I_PUSH_ARG:
+            fprintf(out, "PUSHS ");
+            operand_print(out, ins->a);
+            fprintf(out, "\n");
+            break;
+        case  I_CALL:
+            fprintf(out, "CALL ");
+            operand_print(out, ins->a);
+            fprintf(out, "\n");
+            if(ins->dst.kind != OPR_NONE)
+            {
+                fprintf(out, "MOVE ");
+                operand_print(out, ins->dst);
+                fprintf(out, " GF@%%ret\n");
+            }
+            break;
+        case  I_RETURN:
+            if (ins->a.kind != OPR_NONE)
+            {
+                fprintf(out, "MOVE GF@%%ret ");
+                operand_print(out, ins->a);
+                fprintf(out, "\n");
+            }
+            fprintf(out, "POPFRAME\nRETURN\n");
+            break;
+        
+        case I_EXIT:
+            emit1(out, "EXIT", ins->a);
+            break;
+        
+        default:
+            fprintf(stderr, "codegen: unknown opcode %d\n", ins->op);
+            break;
     }
-    break;
-  case I_RETURN:
-    if (ins->a.kind != OPR_NONE) {
-      fprintf(out, "MOVE GF@%%ret ");
-      operand_print(out, ins->a);
-      fprintf(out, "\n");
-    }
-    fprintf(out, "POPFRAME\nRETURN\n");
-    break;
-
-  default:
-    fprintf(stderr, "codegen: unknown opcode %d\n", ins->op);
-    break;
-  }
 }
 
 static void gen_builtins(FILE *out) {
@@ -465,7 +489,9 @@ static void gen_builtins(FILE *out) {
 
   gen_builtins_readInt(out);
 
-  gen_builtins_readDouble(out);
+    gen_builtins_readDouble(out);
+    
+    gen_builtins_readBoolean(out);
 
   gen_builtins_strLength(out);
 

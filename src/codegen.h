@@ -7,34 +7,34 @@
 
 /**
  * 
- * @brief vypíše jeden operand v IFJcode26
- * @param out vystupovy subor
- * @param o operand ktorý sa ma vypísat
+ * @brief prints out one operand in IFJcode26
+ * @param out output file
+ * @param o operand to print
  */
 void operand_print(FILE *out, Operand o);
 
 /**
  * 
- * @brief vypíše jednu 3AC instrukciu ako IFJcode26
- * @param out vystupovy subor
- * @param ins instrukcia ktorsa sa vypise
+ * @brief prints one 3AC instruction in IFJcode26
+ * @param out output file
+ * @param ins instruction to print
  */
 void gen_instr(FILE *out, Instr *ins);
 
 /**
  * 
- * @brief vypíše celu funkciu 
- * @param out vystupovy subor
- * @param f funkcia ktora sa prelozi
+ * @brief prints out whole function
+ * @param out output file
+ * @param f function to generate code for
  */
 void gen_func(FILE *out, IrFunc *f);
 
 /**
  * 
- * @brief vypíše cely program
- * @param out vystup
- * @param p program, jeho funkcie a pocet funckii
- * @param main_name meno funkcie ktorou program zacina
+ * @brief prints out whole program
+ * @param out output file
+ * @param p program, its functions and number of functions
+ * @param main_name name of the main function
  */
 void gen_program(FILE *out, IrProgram *p, char *main_name);
 
