@@ -1,0 +1,11 @@
+.IFJcode26
+
+DEFVAR GF@x
+DEFVAR GF@y
+DEFVAR GF@res
+
+MOVE GF@x int@5
+MOVE GF@y int@5
+
+ADD GF@res GF@x GF@y
+WRITE GF@res

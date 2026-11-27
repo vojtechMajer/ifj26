@@ -5,6 +5,7 @@
  */
 
 #include "parser.h"
+#include "codegen.h"
 #include "precedence_sa.h"
 #include "scanner.h"
 #include "symtable.h"
@@ -37,6 +38,8 @@ bool init_parser(Parser_t *parser, Data_buff_t *data_buff,
     return false;
   }
   parser->current_func = NULL;
+
+  parser->main_counter = 0;
 
   if (!scope_enter(parser, false)) {
     set_parser_return_code(parser, INTERNAL_ERR);
@@ -324,13 +327,11 @@ bool parse_program(Parser_t *parser, sym_table_t *sym_table,
     return false;
   }
 
-  unsigned int main_counter = 0;
-  if (!parse_fun_list(parser, data_buff, sym_table, input_stream,
-                      &main_counter)) {
+  if (!parse_fun_list(parser, data_buff, sym_table, input_stream)) {
     parser_destroy(parser);
     return false;
   }
-  if (main_counter != 1) {
+  if (parser->main_counter != 1) {
     parser_destroy(parser);
     set_parser_return_code(parser, UNDEFINED_ERR);
     return false;
@@ -341,16 +342,16 @@ bool parse_program(Parser_t *parser, sym_table_t *sym_table,
     return false;
   }
 
+  gen_program(stdout, parser->program, parser->main_name);
+
   parser_destroy(parser);
 
   return true;
 }
 bool parse_fun_list(Parser_t *parser, Data_buff_t *data_buff,
-                    sym_table_t *sym_table, FILE *input_stream,
-                    unsigned int *main_counter) {
+                    sym_table_t *sym_table, FILE *input_stream) {
 
-  if (parse_fun_def_start(parser, data_buff, sym_table, input_stream,
-                          main_counter)) {
+  if (parse_fun_def_start(parser, data_buff, sym_table, input_stream)) {
     if (!parse_fun_def(parser, data_buff, sym_table, input_stream)) {
       scope_leave(parser, sym_table);
       return false;
@@ -358,8 +359,7 @@ bool parse_fun_list(Parser_t *parser, Data_buff_t *data_buff,
     if (!scope_leave(parser, sym_table)) {
       return false;
     }
-    if (!parse_fun_list(parser, data_buff, sym_table, input_stream,
-                        main_counter)) {
+    if (!parse_fun_list(parser, data_buff, sym_table, input_stream)) {
       return false;
     }
   }
@@ -389,6 +389,12 @@ bool parse_fun_def(Parser_t *parser, Data_buff_t *data_buff,
     set_parser_return_code(parser, INTERNAL_ERR);
     return false;
   }
+
+  if (!parser->read_main_name && parser->main_counter == 1) {
+    parser->read_main_name = true;
+    strcpy(parser->main_name, parser->current_token.data.string.data);
+  }
+
   unsigned int key = find_sym_in_scope(parser, sym_table,
                                        parser->current_token.data.string.data);
 
@@ -458,8 +464,7 @@ bool parse_fun_def(Parser_t *parser, Data_buff_t *data_buff,
   return true;
 }
 bool parse_fun_def_start(Parser_t *parser, Data_buff_t *data_buff,
-                         sym_table_t *sym_table, FILE *input_stream,
-                         unsigned int *main_counter) {
+                         sym_table_t *sym_table, FILE *input_stream) {
 
   if (parser->current_token.type != IDENTIFIER_TOKEN) {
     return false;
@@ -476,7 +481,7 @@ bool parse_fun_def_start(Parser_t *parser, Data_buff_t *data_buff,
       sym_lookup(sym_table, parser->current_token.data.string.data);
 
   if (token_id == main) {
-    (*main_counter)++;
+    parser->main_counter++;
     ADVANCE_TOKEN();
     if (parser->current_token.type != IDENTIFIER_TOKEN) {
       return false;
@@ -667,8 +672,8 @@ bool parse_var_declaration(Parser_t *parser, Data_buff_t *data_buff,
       ADVANCE_TOKEN();
 
       sym_type_t second_type;
-
-      if (!parse_expression(parser, data_buff, sym_table, &second_type,
+      Operand result;
+      if (!parse_expression(parser, data_buff, sym_table, &second_type, &result,
                             input_stream)) {
         return false;
       }
@@ -685,9 +690,10 @@ bool parse_var_declaration(Parser_t *parser, Data_buff_t *data_buff,
       } else {
         sym_set_constant(sym_table, key, 0);
       }
+
       ir_emit(parser->current_func, I_MOVE,
-              opr_var(var_name, get_current_scope_id(parser)), opr_none(),
-              opr_none()); // TODO: replace operand a with expression result
+              opr_var(var_name, get_current_scope_id(parser)), result,
+              opr_none());
 
       return true;
     }
@@ -697,8 +703,13 @@ bool parse_var_declaration(Parser_t *parser, Data_buff_t *data_buff,
 bool parse_id_command_rest(Parser_t *parser, Data_buff_t *data_buff,
                            sym_table_t *sym_table, FILE *input_stream) {
   if (parser->next_token.type == ASSIGMENT_TOKEN) {
-    unsigned int key = find_sym_in_scope(
-        parser, sym_table, parser->current_token.data.string.data);
+    char var_name[MAX_FUN_NAME_LENGTH];
+    strcpy(var_name, parser->current_token.data.string.data);
+    unsigned int assignment_scope_id;
+
+    unsigned int key = find_sym_in_scope_i(
+        parser, sym_table, parser->current_token.data.string.data,
+        &assignment_scope_id);
     if (key == UINT_MAX) {
       key = sym_lookup(sym_table, parser->current_token.data.string.data);
       if (key == sym_table->table_size + 1) {
@@ -716,9 +727,14 @@ bool parse_id_command_rest(Parser_t *parser, Data_buff_t *data_buff,
     ADVANCE_TOKEN();
 
     sym_type_t type;
-    if (!parse_expression(parser, data_buff, sym_table, &type, input_stream)) {
+    Operand result;
+    if (!parse_expression(parser, data_buff, sym_table, &type, &result,
+                          input_stream)) {
       return false;
     }
+
+    ir_emit(parser->current_func, I_MOVE,
+            opr_var(var_name, assignment_scope_id), result, opr_none());
 
     if (type != sym_get_type_t(sym_table, key)) {
       set_parser_return_code(parser, TYPE_ERR);
@@ -739,8 +755,8 @@ bool parse_id_command_rest(Parser_t *parser, Data_buff_t *data_buff,
 
     sym_type_t return_type;
     Operand result;
-    if (!psa_parse_function_call(parser, data_buff, sym_table, &result,
-                                 input_stream, &return_type)) {
+    if (psa_parse_and_emit_function_call(parser, data_buff, sym_table, &result,
+                                input_stream, &return_type) == -1) {
       return false;
     }
 
@@ -749,7 +765,8 @@ bool parse_id_command_rest(Parser_t *parser, Data_buff_t *data_buff,
   return false;
 }
 bool parse_optional_by(Parser_t *parser, Data_buff_t *data_buff,
-                       sym_table_t *sym_table, FILE *input_stream) {
+                       sym_table_t *sym_table, Operand *result,
+                       FILE *input_stream) {
   if (parser->current_token.type != IDENTIFIER_TOKEN) {
     return true;
   }
@@ -757,7 +774,8 @@ bool parse_optional_by(Parser_t *parser, Data_buff_t *data_buff,
       parser->keyword_ids[BY_IDX]) {
     ADVANCE_TOKEN();
     sym_type_t type;
-    if (!parse_expression(parser, data_buff, sym_table, &type, input_stream)) {
+    if (!parse_expression(parser, data_buff, sym_table, &type, result,
+                          input_stream)) {
       return false;
     }
     if (type != INT) {
@@ -768,12 +786,15 @@ bool parse_optional_by(Parser_t *parser, Data_buff_t *data_buff,
   return true;
 }
 bool parse_range_spec(Parser_t *parser, Data_buff_t *data_buff,
-                      sym_table_t *sym_table, FILE *input_stream) {
+                      sym_table_t *sym_table, Operand *result,
+                      Operand *by_result, bool *until_flag,
+                      FILE *input_stream) {
   sym_type_t type;
   if (sym_lookup(sym_table, parser->current_token.data.string.data) ==
       parser->keyword_ids[TO_IDX]) {
     ADVANCE_TOKEN();
-    if (!parse_expression(parser, data_buff, sym_table, &type, input_stream)) {
+    if (!parse_expression(parser, data_buff, sym_table, &type, result,
+                          input_stream)) {
       return false;
     }
 
@@ -782,7 +803,8 @@ bool parse_range_spec(Parser_t *parser, Data_buff_t *data_buff,
       return false;
     }
 
-    if (!parse_optional_by(parser, data_buff, sym_table, input_stream)) {
+    if (!parse_optional_by(parser, data_buff, sym_table, by_result,
+                           input_stream)) {
       return false;
     }
 
@@ -791,7 +813,8 @@ bool parse_range_spec(Parser_t *parser, Data_buff_t *data_buff,
              parser->keyword_ids[UNTIL_IDX]) {
     ADVANCE_TOKEN();
 
-    if (!parse_expression(parser, data_buff, sym_table, &type, input_stream)) {
+    if (!parse_expression(parser, data_buff, sym_table, &type, result,
+                          input_stream)) {
       return false;
     }
 
@@ -799,6 +822,7 @@ bool parse_range_spec(Parser_t *parser, Data_buff_t *data_buff,
       set_parser_return_code(parser, TYPE_ERR);
       return false;
     }
+    *until_flag = true;
 
     return true;
   } else {
@@ -806,7 +830,8 @@ bool parse_range_spec(Parser_t *parser, Data_buff_t *data_buff,
   }
 }
 bool parse_guards(Parser_t *parser, Data_buff_t *data_buff,
-                  sym_table_t *sym_table, FILE *input_stream) {
+                  sym_table_t *sym_table, int iteration_jump_id,
+                  FILE *input_stream) {
   if (parser->current_token.type == IDENTIFIER_TOKEN) {
     sym_type_t type;
     unsigned int current_string =
@@ -818,14 +843,21 @@ bool parse_guards(Parser_t *parser, Data_buff_t *data_buff,
       return false;
     }
     ADVANCE_TOKEN();
-    if (!parse_expression(parser, data_buff, sym_table, &type, input_stream)) {
+    Operand result;
+    if (!parse_expression(parser, data_buff, sym_table, &type, &result,
+                          input_stream)) {
       return false;
     }
     if (type != BOOL) {
       set_parser_return_code(parser, TYPE_ERR);
       return false;
     }
-    if (!parse_guards(parser, data_buff, sym_table, input_stream)) {
+
+    ir_emit(parser->current_func, I_JUMPIFFALSE, opr_label(iteration_jump_id),
+            result, opr_none());
+
+    if (!parse_guards(parser, data_buff, sym_table, iteration_jump_id,
+                      input_stream)) {
       return false;
     }
     return true;
@@ -840,7 +872,16 @@ bool parse_loop(Parser_t *parser, Data_buff_t *data_buff,
     if (current_string == parser->keyword_ids[WHILE_IDX]) { // while
       ADVANCE_TOKEN();
       sym_type_t type;
-      if (!parse_expression(parser, data_buff, sym_table, &type,
+      Operand result;
+
+      int while_label = ir_label_new();
+      int while_false_label = ir_label_new();
+
+      // jump here if the while condition is still valid
+      ir_emit(parser->current_func, I_LABEL, opr_label(while_label), opr_none(),
+              opr_none());
+
+      if (!parse_expression(parser, data_buff, sym_table, &type, &result,
                             input_stream)) {
         return false;
       }
@@ -849,14 +890,8 @@ bool parse_loop(Parser_t *parser, Data_buff_t *data_buff,
         return false;
       }
 
-      // TODO
-      int while_label = ir_label_new();
-      int while_false_label = ir_label_new();
-      ir_emit(parser->current_func, I_LABEL, opr_label(while_label), opr_none(),
-              opr_none()); // jump here if the while condition is still valid
-      // ir_emit(func, ) //TODO: expression
       ir_emit(parser->current_func, I_JUMPIFFALSE, opr_label(while_false_label),
-              opr_none(), opr_none());
+              result, opr_none());
 
       if (parser->current_token.type != IDENTIFIER_TOKEN) {
         return false;
@@ -873,10 +908,10 @@ bool parse_loop(Parser_t *parser, Data_buff_t *data_buff,
 
       ir_emit(parser->current_func, I_JUMP, opr_label(while_label), opr_none(),
               opr_none());
-      ir_emit(
-          parser->current_func, I_LABEL, opr_label(while_false_label),
-          opr_none(),
-          opr_none()); // jump here when the while condition stops being valid
+
+      // jump here when the while condition stops being valid
+      ir_emit(parser->current_func, I_LABEL, opr_label(while_false_label),
+              opr_none(), opr_none());
 
       return true;
     }
@@ -887,81 +922,115 @@ bool parse_loop(Parser_t *parser, Data_buff_t *data_buff,
         return false;
       }
 
-      // TODO
-      /*int for_check_label = ir_label_new();
-      int for_advance_label = ir_label_new();
+      int for_check_label = ir_label_new();
+      int for_iteration_label = ir_label_new();
       int for_end_label = ir_label_new();
-      ir_emit(parser->current_func, I_LABEL, opr_label(for_check_label),
-      opr_none(), opr_none()); char var_name[MAX_FUN_NAME_LENGTH] =
-      parser->current_token.data.string.data;*/
+      int for_end_value = ir_temp_new();
+      char var_name[MAX_FUN_NAME_LENGTH];
+      strcpy(var_name, parser->current_token.data.string.data);
 
       if (!scope_enter(parser, false)) {
         return false;
       }
+
       if (!add_sym_to_scope(parser, sym_table,
                             parser->current_token.data.string.data)) {
+        scope_leave(parser, sym_table);
         return false;
       }
       unsigned int key = find_sym_in_scope(
           parser, sym_table, parser->current_token.data.string.data);
       if (key == UINT_MAX) {
         set_parser_return_code(parser, INTERNAL_ERR);
+        scope_leave(parser, sym_table);
         return false;
       }
       sym_set_constant(sym_table, key, 1);
 
       ADVANCE_TOKEN();
       if (parser->current_token.type != LESS_THAN_TOKEN) {
+        scope_leave(parser, sym_table);
         return false;
       }
       ADVANCE_TOKEN();
       if (parser->current_token.type != MINUS_TOKEN) {
+        scope_leave(parser, sym_table);
         return false;
       }
       ADVANCE_TOKEN();
 
       if (!is_token_expression_compatible(parser)) {
+        scope_leave(parser, sym_table);
         return false;
       }
 
       sym_type_t type;
-      if (!parse_expression(parser, data_buff, sym_table, &type,
+      Operand result;
+      if (!parse_expression(parser, data_buff, sym_table, &type, &result,
                             input_stream)) {
+        scope_leave(parser, sym_table);
         return false;
       }
       if (type != INT) {
         set_parser_return_code(parser, TYPE_ERR);
+        scope_leave(parser, sym_table);
         return false;
       }
-
-      // Scope_t *scope = stack_peek(&parser->scope_stack);
-      // ir_emit(parser->current_func, I_MOVE, opr_var(var_name, scope->id),
-      // opr_none(), opr_none()); //TODO: expression
 
       sym_set_type_t(sym_table, key, type);
       sym_set_initilized(sym_table, key, 1);
 
       if (parser->current_token.type != IDENTIFIER_TOKEN) {
+        scope_leave(parser, sym_table);
         return false;
       }
-      if (!parse_range_spec(parser, data_buff, sym_table, input_stream)) {
+      Operand range_spec_result;
+      // if the loop doesn't have by it will be set to 1
+      Operand by_result = opr_int(1);
+      bool until_flag = false;
+      if (!parse_range_spec(parser, data_buff, sym_table, &range_spec_result,
+                            &by_result, &until_flag, input_stream)) {
+        scope_leave(parser, sym_table);
         return false;
       }
+
+      unsigned int scope_id = get_current_scope_id(parser);
+      ir_emit(parser->current_func, I_MOVE, opr_var(var_name, scope_id), result,
+              opr_none());
+      ir_emit(parser->current_func, I_MOVE, opr_temp(for_end_value),
+              range_spec_result, opr_none());
+      ir_emit(parser->current_func, I_LABEL, opr_label(for_check_label),
+              opr_none(), opr_none());
+
+      int temp_condition = ir_temp_new();
+      if (until_flag) {
+        ir_emit(parser->current_func, I_LT, opr_temp(temp_condition),
+                opr_var(var_name, scope_id), opr_temp(for_end_value));
+      } else {
+        ir_emit(parser->current_func, I_LE, opr_temp(temp_condition),
+                opr_var(var_name, scope_id), opr_temp(for_end_value));
+      }
+      ir_emit(parser->current_func, I_JUMPIFFALSE, opr_label(for_end_label),
+              opr_temp(temp_condition), opr_none());
 
       if (parser->current_token.type == IDENTIFIER_TOKEN) {
         if (sym_lookup(sym_table, parser->current_token.data.string.data) ==
             parser->keyword_ids[IF_IDX]) {
-          if (!parse_guards(parser, data_buff, sym_table, input_stream)) {
+          if (!parse_guards(parser, data_buff, sym_table, for_iteration_label,
+                            input_stream)) {
+            scope_leave(parser, sym_table);
             return false;
           }
         }
       }
 
       if (parser->current_token.type != IDENTIFIER_TOKEN) {
+        scope_leave(parser, sym_table);
         return false;
       }
       if (sym_lookup(sym_table, parser->current_token.data.string.data) !=
           parser->keyword_ids[DO_IDX]) {
+        scope_leave(parser, sym_table);
         return false;
       }
 
@@ -970,6 +1039,17 @@ bool parse_loop(Parser_t *parser, Data_buff_t *data_buff,
         scope_leave(parser, sym_table);
         return false;
       }
+
+      ir_emit(parser->current_func, I_LABEL, opr_label(for_iteration_label),
+              opr_none(), opr_none());
+      ir_emit(parser->current_func, I_ADD, opr_var(var_name, scope_id),
+              opr_var(var_name, scope_id), by_result);
+      ir_emit(parser->current_func, I_JUMP, opr_label(for_check_label),
+              opr_none(), opr_none());
+
+      ir_emit(parser->current_func, I_LABEL, opr_label(for_end_label),
+              opr_none(), opr_none());
+
       if (!scope_leave(parser, sym_table)) {
         return false;
       }
@@ -1014,7 +1094,9 @@ bool parse_branching(Parser_t *parser, Data_buff_t *data_buff,
     }
 
     ADVANCE_TOKEN();
-    if (!parse_expression(parser, data_buff, sym_table, &type, input_stream)) {
+    Operand result;
+    if (!parse_expression(parser, data_buff, sym_table, &type, &result,
+                          input_stream)) {
       return false;
     }
 
@@ -1022,6 +1104,11 @@ bool parse_branching(Parser_t *parser, Data_buff_t *data_buff,
       set_parser_return_code(parser, TYPE_ERR);
       return false;
     }
+
+    int if_false_label = ir_label_new();
+    int if_end_label = ir_label_new();
+    ir_emit(parser->current_func, I_JUMPIFFALSE, opr_label(if_false_label),
+            result, opr_none());
 
     if (parser->current_token.type != IDENTIFIER_TOKEN) {
       return false;
@@ -1036,9 +1123,18 @@ bool parse_branching(Parser_t *parser, Data_buff_t *data_buff,
     if (!parse_block(parser, data_buff, sym_table, input_stream)) {
       return false;
     }
+
+    ir_emit(parser->current_func, I_JUMP, opr_label(if_end_label), opr_none(),
+            opr_none());
+    ir_emit(parser->current_func, I_LABEL, opr_label(if_false_label),
+            opr_none(), opr_none());
+
     if (!parse_optional_else(parser, data_buff, sym_table, input_stream)) {
       return false;
     }
+
+    ir_emit(parser->current_func, I_LABEL, opr_label(if_end_label), opr_none(),
+            opr_none());
 
     return true;
   }
@@ -1055,9 +1151,8 @@ bool is_token_expression_compatible(Parser_t *parser) {
          parser->current_token.type == UNIT_TOKEN;
 }
 bool parse_expression(Parser_t *parser, Data_buff_t *data_buff,
-                      sym_table_t *sym_table, sym_type_t *type,
+                      sym_table_t *sym_table, sym_type_t *type, Operand *result,
                       FILE *input_stream) {
-  Operand result_operand; // TODO: tady máš výsledek
   if (parser->current_token.type == IDENTIFIER_TOKEN) { // ternary if expression
 
     if (sym_lookup(sym_table, parser->current_token.data.string.data) ==
@@ -1065,7 +1160,8 @@ bool parse_expression(Parser_t *parser, Data_buff_t *data_buff,
       sym_type_t if_type, then_type, else_type;
 
       ADVANCE_TOKEN();
-      if (psa(parser, data_buff, sym_table, &if_type, &result_operand,
+      Operand if_result;
+      if (psa(parser, data_buff, sym_table, &if_type, &if_result,
               input_stream) == -1) {
         return false;
       }
@@ -1074,6 +1170,12 @@ bool parse_expression(Parser_t *parser, Data_buff_t *data_buff,
         return false;
       }
 
+      int if_false_label = ir_label_new();
+      int if_end_label = ir_label_new();
+      int temp = ir_temp_new();
+      ir_emit(parser->current_func, I_JUMPIFFALSE, opr_label(if_false_label),
+              if_result, opr_none());
+
       if (parser->current_token.type != IDENTIFIER_TOKEN) {
         return false;
       }
@@ -1081,9 +1183,10 @@ bool parse_expression(Parser_t *parser, Data_buff_t *data_buff,
           parser->keyword_ids[THEN_IDX]) {
         return false;
       }
-      ADVANCE_TOKEN();
 
-      if (psa(parser, data_buff, sym_table, &then_type, &result_operand,
+      ADVANCE_TOKEN();
+      Operand then_result;
+      if (psa(parser, data_buff, sym_table, &then_type, &then_result,
               input_stream) == -1) {
         return false;
       }
@@ -1095,9 +1198,18 @@ bool parse_expression(Parser_t *parser, Data_buff_t *data_buff,
           parser->keyword_ids[ELSE_IDX]) {
         return false;
       }
-      ADVANCE_TOKEN();
 
-      if (psa(parser, data_buff, sym_table, &else_type, &result_operand,
+      ir_emit(parser->current_func, I_MOVE, opr_temp(temp), then_result,
+              opr_none());
+
+      ir_emit(parser->current_func, I_JUMP, opr_label(if_end_label), opr_none(),
+              opr_none());
+      ir_emit(parser->current_func, I_LABEL, opr_label(if_false_label),
+              opr_none(), opr_none());
+
+      ADVANCE_TOKEN();
+      Operand else_result;
+      if (psa(parser, data_buff, sym_table, &else_type, &else_result,
               input_stream) == -1) {
         return false;
       }
@@ -1108,10 +1220,18 @@ bool parse_expression(Parser_t *parser, Data_buff_t *data_buff,
       if (type != NULL) {
         *type = then_type;
       }
+
+      ir_emit(parser->current_func, I_MOVE, opr_temp(temp), else_result,
+              opr_none());
+      ir_emit(parser->current_func, I_LABEL, opr_label(if_end_label),
+              opr_none(), opr_none());
+
+      *result = opr_temp(temp);
+
       return true;
     }
   }
-  if (psa(parser, data_buff, sym_table, type, &result_operand, input_stream) ==
+  if (psa(parser, data_buff, sym_table, type, result, input_stream) ==
       -1) { // normal expression
     return false;
   }
@@ -1151,12 +1271,16 @@ bool parse_current_command(Parser_t *parser, Data_buff_t *data_buff,
       if (parser->current_return_type == UNIT) {
         if (parser->current_token.type == UNIT_TOKEN) {
           ADVANCE_TOKEN();
-        } else if (!parser->current_token.first_on_line) {
+        } else if (!(parser->current_token.first_on_line ||
+                     parser->current_token.type == SEMICOLON_TOKEN ||
+                     parser->current_token.type == EOF_TOKEN)) {
           set_parser_return_code(
               parser, TYPE_ERR); // function's return type is unit, but it
                                  // returns something other than unit
           return false;
         }
+        ir_emit(parser->current_func, I_RETURN, opr_none(), opr_none(),
+                opr_none());
         return true;
       } else {
         if (!is_token_expression_compatible(parser) ||
@@ -1170,7 +1294,8 @@ bool parse_current_command(Parser_t *parser, Data_buff_t *data_buff,
 
       if (is_token_expression_compatible(parser)) {
         sym_type_t type;
-        if (!parse_expression(parser, data_buff, sym_table, &type,
+        Operand result;
+        if (!parse_expression(parser, data_buff, sym_table, &type, &result,
                               input_stream)) {
           return false;
         }
@@ -1179,6 +1304,8 @@ bool parse_current_command(Parser_t *parser, Data_buff_t *data_buff,
           set_parser_return_code(parser, TYPE_ERR);
           return false;
         }
+
+        ir_emit(parser->current_func, I_RETURN, opr_none(), result, opr_none());
       }
       return true;
     }

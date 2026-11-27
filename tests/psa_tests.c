@@ -26,7 +26,21 @@ Token_t get_token(FILE *in, Data_buff_t *data_buff, NL_Options_t new_line_opt) {
   if (mock_tokens == NULL || mock_token_idx >= mock_tokens_count) {
     return (Token_t){.type = EOF_TOKEN};
   }
-  return mock_tokens[mock_token_idx++];
+  /**
+   * fix made by Claude Opus 5.5 with prompt "the psa tests now result in aborted (core dumped). find the reason and report it along with the fix"
+   */
+  Token_t tok = mock_tokens[mock_token_idx++];
+  /* the real scanner hands out heap strings, PSA takes ownership of them */
+  if ((tok.type == IDENTIFIER_TOKEN || tok.type == STRING_TOKEN) &&
+      tok.data.string.data != NULL) {
+    size_t len = strlen(tok.data.string.data) + 1;
+    char *copy = malloc(len);
+    if (copy != NULL) {
+      memcpy(copy, tok.data.string.data, len);
+    }
+    tok.data.string.data = copy;
+  }
+  return tok;
 }
 
 void token_free(Token_t token) {
@@ -123,6 +137,7 @@ static void destroy_test_env(Test_Env_t *env) {
   while (!is_stack_empty(&env->parser.scope_stack)) {
     scope_leave(&env->parser, env->tab);
   }
+  ir_func_free(env->parser.current_func);
   if (env->tab != NULL) {
     sym_table_free(env->tab);
   }
@@ -150,6 +165,12 @@ static Test_Env_t *create_test_env(void) {
 
   init_test_parser_keywords(&env->parser, env->tab);
   init_stack(&env->parser.scope_stack);
+  env->parser.current_func = ir_func_new("test");
+  if (env->parser.current_func == NULL) {
+    sym_table_free(env->tab);
+    free(env);
+    return NULL;
+  }
   env->parser.current_token.type = -1;
   env->parser.current_token.first_on_line = false;
   env->parser.next_token.type = -1;

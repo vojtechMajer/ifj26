@@ -14,7 +14,7 @@
 #   0    all cases succeeded
 #   100  the build failed or ifj26code is missing
 #   N    exit code of the first case the compiler failed on
-#   1    the compiler succeeded everywhere, but at least one output differed
+#   101  the compiler succeeded everywhere, but at least one output differed
 #
 # Usage: ./blackbox_test.sh   (it can be run from any directory)
 
@@ -120,9 +120,9 @@ for ifjc_file in "$TEST_DIR"/*.ifjc; do
     actual="$TMP_DIR/$name.actual.out"
     expected="$TMP_DIR/$name.expected.out"
 
-    "$INTERPRETER" < "$compiled" > "$actual"
+    "$INTERPRETER" "$compiled" < /dev/null > "$actual"
     actual_code=$?
-    "$INTERPRETER" < "$ifjc_file" > "$expected"
+    "$INTERPRETER" "$ifjc_file" < /dev/null > "$expected"
     expected_code=$?
 
     if cmp -s "$actual" "$expected"; then
