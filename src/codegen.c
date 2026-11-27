@@ -11,7 +11,8 @@
 
 #define MAX_SEEN 256
 
-static void emit1(FILE *out, char *name, Operand d) {//emit1-3 - helper functions for gen_instr
+static void emit1(FILE *out, char *name,           //emit1-3 - helper functions for gen_instr
+                  Operand d) {
     fprintf(out, "%s ", name);
     operand_print(out, d);
     fprintf(out, "\n");
@@ -330,7 +331,8 @@ typedef struct {                                                    // tracks de
     int scope_id;
 } Seen;
 
-static void def_once(FILE *out, Operand o, Seen *seen, int *count) {// define once
+static void def_once(FILE *out, Operand o, Seen *seen,              // define once
+                     int *count) {
     if(o.kind != OPR_VAR && o.kind != OPR_TEMP) {
         return;
     }
