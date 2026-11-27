@@ -96,8 +96,11 @@ void psa_stack_init(Stack_t *stack, Return_Code_t *code);
  */
 int psa_stack_top(Stack_t *stack);
 
+
+void psa_operand_free(Operand *o);
+
 /**
- * @brief Frees all tokens stored in stack
+ * @brief Frees all tokens and operands stored on stack
  *
  * @param stack
  */
@@ -183,7 +186,7 @@ int psa_error_cleanup(Stack_t *stack, Token_t *curr_token);
 
 /**
  * @brief Parses a function call inside an expression and validates its arguments
- *
+ *  also emits function calls for code generation
  * @param parser parser
  * @param data_buff initialized data_buff(data_buff_init)
  * @param sym_table symbol table
@@ -192,7 +195,7 @@ int psa_error_cleanup(Stack_t *stack, Token_t *curr_token);
  * @param ret_type output parameter for the function's return type
  * @return int 0 on success, -1 on syntax or semantic error
  */
-int psa_parse_function_call(Parser_t *parser, Data_buff_t *data_buff,
+int psa_parse_and_emit_function_call(Parser_t *parser, Data_buff_t *data_buff,
                             sym_table_t *sym_table, Operand* result_operand, FILE *input_stream,
                             sym_type_t *ret_type);
 
@@ -218,5 +221,17 @@ int psa_is_bool_literal(sym_table_t *sym_table,
 unsigned int find_sym_in_scope_i(Parser_t *parser, sym_table_t *sym_table,
                                char *identifier, unsigned int *scope_id);
 
+
+/**
+ * @brief directly reduces function to E
+ * 
+ * @param parser parser
+ * @param sym_table sym_table
+ * @param data_buff data_budd
+ * @param stack stack
+ * @param input_stream  stream
+ * @return int -1 on error 1 on success
+ */
+int psa_reduce_function(Parser_t* parser, sym_table_t* sym_table, Data_buff_t* data_buff, Stack_t* stack, FILE* input_stream );
 
 #endif // __PRECEDENCE_SA_H__

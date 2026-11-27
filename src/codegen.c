@@ -8,6 +8,7 @@
 #include "codegen.h"
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 
 #define MAX_SEEN 256
 
@@ -299,7 +300,7 @@ void operand_print(FILE *out, Operand o) {
       fprintf(out, "$");
     }
     fprintf(out, "%s", o.v.s);
-    break;
+  break;  
   default:
     break;
   }
@@ -519,4 +520,15 @@ void gen_program(FILE *out, IrProgram *p, char *main_name) {
   }
 
   gen_builtins(out);
+}
+
+
+void psa_operand_free(Operand *o) {
+  if (o != NULL &&
+      (o->kind == OPR_VAR || o->kind == OPR_STR || o->kind == OPR_FUNC) &&
+      o->v.s != NULL) {
+    free((char *)o->v.s);
+    o->v.s = NULL;
+    o->kind = OPR_NONE;
+  }
 }
