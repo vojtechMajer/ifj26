@@ -76,6 +76,8 @@ Token_t get_token(FILE *in, Data_buff_t *data_buff, NL_Options_t new_line_opt) {
                  (token.type == COMMENT_NEW_LINE_TOKEN &&
                   new_line_opt == NL_OPTIONAL)) {
         Token_t token;
+        indentation = 0;
+        previous_new_line = true;
         if ((token = get_token(in, data_buff, new_line_opt)).type ==
             INVALID_TOKEN)
           return (Token_t){.type = INVALID_TOKEN};
