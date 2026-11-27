@@ -45,7 +45,7 @@ bool init_parser(Parser_t *parser, Data_buff_t *data_buff,
     set_parser_return_code(parser, INTERNAL_ERR);
     return false;
   } // global scope, functions only
-
+  linked_list_init(&parser->sp_functions);
   if (!built_in_functions_init(sym_table)) {
     set_parser_return_code(parser, INTERNAL_ERR);
     return false;
@@ -366,6 +366,10 @@ bool parse_fun_list(Parser_t *parser, Data_buff_t *data_buff,
   if (parser->current_token.type != EOF_TOKEN) {
     return false;
   }
+  if (parser->sp_functions.size > 0) {
+    set_parser_return_code(parser, UNDEFINED_ERR);
+    return false;
+  }
   return true;
 }
 bool parse_fun_def(Parser_t *parser, Data_buff_t *data_buff,
@@ -402,9 +406,9 @@ bool parse_fun_def(Parser_t *parser, Data_buff_t *data_buff,
     return false;
   }
 
-  char fun_name[MAX_FUN_NAME_LENGTH] = "func$";
-  parser->current_func =
-      ir_func_new(strcat(fun_name, parser->current_token.data.string.data));
+  char fun_name[MAX_FUN_NAME_LENGTH];
+  strcpy(fun_name, parser->current_token.data.string.data);
+  parser->current_func = ir_func_new(fun_name);
   if (parser->current_func == NULL) {
     set_parser_return_code(parser, INTERNAL_ERR);
     return false;
@@ -412,14 +416,14 @@ bool parse_fun_def(Parser_t *parser, Data_buff_t *data_buff,
 
   ADVANCE_TOKEN();
 
+  unsigned int arg_count = 0;
+  sym_type_t types[MAG_MAX_SIZE];
   if (parser->current_token.type != UNIT_TOKEN) {
     if (parser->current_token.type != OPENING_BRACE_TOKEN) {
       return false;
     }
     ADVANCE_TOKEN();
-
-    sym_type_t types[MAG_MAX_SIZE];
-    unsigned int arg_count = 0;
+    
     if (!parse_fun_params(parser, data_buff, sym_table, input_stream, types,
                           &arg_count)) {
       return false;
@@ -454,6 +458,15 @@ bool parse_fun_def(Parser_t *parser, Data_buff_t *data_buff,
   if (!parse_block(parser, data_buff, sym_table, input_stream)) {
     return false;
   }
+
+  sym_t *spec_func = find_speculative_function(parser, fun_name);
+    if (spec_func != NULL) {
+      if (!validate_speculative_match(parser, spec_func, types, arg_count)) {
+        set_parser_return_code(parser, UNDEFINED_ERR);
+        return false; 
+      }
+      remove_speculative_function(parser, fun_name);
+    }
 
   if (ir_program_add_func(parser->program, parser->current_func)) {
     set_parser_return_code(parser, INTERNAL_ERR);
@@ -749,8 +762,8 @@ bool parse_id_command_rest(Parser_t *parser, Data_buff_t *data_buff,
         sym_lookup(sym_table, parser->current_token.data.string.data);
     if (sym_get_arg_count(sym_table, key) < 0 ||
         sym_get_arg_count(sym_table, key) == UINT_MAX) {
-      set_parser_return_code(parser, UNDEFINED_ERR);
-      return false;
+
+      find_or_create_speculative_function(parser, sym_table, parser->current_token.data.string.data);
     }
 
     sym_type_t return_type;
@@ -1366,4 +1379,54 @@ bool parse_block(Parser_t *parser, Data_buff_t *data_buff,
   }
 
   return true;
+}
+
+bool validate_speculative_match(Parser_t *parser, sym_t *spec_func, sym_type_t *real_types, unsigned int real_count) {
+  if (spec_func->arg_count != real_count) {
+    set_parser_return_code(parser, FUN_ARG_ERR);
+    return false;
+  }
+
+  for (unsigned int i = 0; i < real_count; i++) {
+    if (spec_func->arg_type[i] != ANY && real_types[i] != ANY && 
+        spec_func->arg_type[i] != real_types[i]) {
+      set_parser_return_code(parser, FUN_ARG_ERR);
+      return false;
+    }
+  }
+  return true;
+}
+
+void remove_speculative_function(Parser_t *parser, const char *identifier) {
+  linked_list_t *list = &parser->sp_functions;
+  linked_list_set_head_active(list);
+
+  for (int i = 0; i < list->size; i++) {
+    sym_t *tmp = linked_list_get_data(list);
+    if (tmp && tmp->identifier && strcmp(tmp->identifier, identifier) == 0) {
+      
+      free(tmp->identifier);
+      free(tmp->arg_type);
+      free(tmp);
+
+      linked_list_delete_active(list,0);
+      break;
+    }
+    linked_list_next(list);
+  }
+}
+
+sym_t *find_speculative_function(Parser_t *parser, const char *identifier) {
+  linked_list_t *list = &parser->sp_functions;
+  linked_list_set_head_active(list);
+  
+  for (int i = 0; i < list->size; i++) {
+    sym_t *tmp = linked_list_get_data(list);
+    if (tmp && tmp->identifier && strcmp(tmp->identifier, identifier) == 0) {
+      return tmp;
+    }
+    linked_list_next(list);
+  }
+
+  return NULL; 
 }

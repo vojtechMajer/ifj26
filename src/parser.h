@@ -78,6 +78,7 @@ typedef struct {
   char main_name[MAX_FUN_NAME_LENGTH];
   bool read_main_name;
   unsigned int main_counter;
+  linked_list_t sp_functions;
 } Parser_t;
 
 typedef struct {
@@ -458,5 +459,31 @@ bool parse_block(Parser_t* parser, Data_buff_t* data_buff, sym_table_t* sym_tabl
  * @returns id of the current scope, UINT_MAX if the scope stack is empty
  */
 unsigned int get_current_scope_id(Parser_t* parser);
+
+/**
+ * @brief removes function from list of speculative functions
+ * 
+ * @param parser pointer to the parser structure to use for processing
+ * @param identifier name of the function
+ */
+void remove_speculative_function(Parser_t *parser, const char *identifier);
+/**
+ * @brief validates if definition of function is the same as its speculation 
+ * 
+ * @param parser pointer to the parser structure to use for processing
+ * @param spec_func pointer to the speculative symbol
+ * @param real_types arrey of types from definition
+ * @param real_count number of arguments from definition
+ * @return true if they match
+ */
+bool validate_speculative_match(Parser_t *parser, sym_t *spec_func, sym_type_t *real_types, unsigned int real_count);
+/**
+ * @brief rlooks if there exists a speculative version of a function
+ * 
+ * @param parser pointer to the parser structure to use for processing
+ * @param identifier name of the function
+ * @return null if match not found, if found pointer to the speculative function
+ */
+sym_t *find_speculative_function(Parser_t *parser, const char *identifier);
 
 #endif // __PARSER_H__
