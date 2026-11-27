@@ -79,6 +79,7 @@ typedef struct {
   bool read_main_name;
   unsigned int main_counter;
   linked_list_t sp_functions;
+  bool has_returned; // Gandalf
 } Parser_t;
 
 typedef struct {
@@ -485,5 +486,20 @@ bool validate_speculative_match(Parser_t *parser, sym_t *spec_func, sym_type_t *
  * @return null if match not found, if found pointer to the speculative function
  */
 sym_t *find_speculative_function(Parser_t *parser, const char *identifier);
+
+/**
+ * @brief checks whether implicit return is possible and emits return
+ * 
+ * @param parser 
+ * @param data_buff 
+ * @param input_stream 
+ * @param expr_type 
+ * @param result 
+ * @return true 
+ * @return false 
+ */
+bool handle_implicit_return(Parser_t *parser, Data_buff_t *data_buff,
+                            FILE *input_stream, sym_type_t expr_type,
+                            Operand result);
 
 #endif // __PARSER_H__

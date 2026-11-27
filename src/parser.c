@@ -15,6 +15,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+bool handle_implicit_return(Parser_t *parser, Data_buff_t *data_buff,
+                            FILE *input_stream, sym_type_t expr_type,
+                            Operand result);
+
 bool init_parser(Parser_t *parser, Data_buff_t *data_buff,
                  sym_table_t *sym_table, FILE *input_stream) {
   if (parser == NULL || data_buff == NULL) {
@@ -372,9 +376,11 @@ bool parse_fun_list(Parser_t *parser, Data_buff_t *data_buff,
   }
   return true;
 }
+
 bool parse_fun_def(Parser_t *parser, Data_buff_t *data_buff,
                    sym_table_t *sym_table, FILE *input_stream) {
   parser->current_return_type = UNIT; // reset return type
+  parser->has_returned = false;
   if (parser->current_token.type != IDENTIFIER_TOKEN) {
     return false;
   }
@@ -423,7 +429,7 @@ bool parse_fun_def(Parser_t *parser, Data_buff_t *data_buff,
       return false;
     }
     ADVANCE_TOKEN();
-    
+
     if (!parse_fun_params(parser, data_buff, sym_table, input_stream, types,
                           &arg_count)) {
       return false;
@@ -459,14 +465,22 @@ bool parse_fun_def(Parser_t *parser, Data_buff_t *data_buff,
     return false;
   }
 
-  sym_t *spec_func = find_speculative_function(parser, fun_name);
-    if (spec_func != NULL) {
-      if (!validate_speculative_match(parser, spec_func, types, arg_count)) {
-        set_parser_return_code(parser, UNDEFINED_ERR);
-        return false; 
-      }
-      remove_speculative_function(parser, fun_name);
+  if (!parser->has_returned) {
+    if (parser->current_return_type != UNIT) {
+      set_parser_return_code(parser, TYPE_ERR); // chybí return v non-Unit funkci
+      return false;
     }
+    ir_emit(parser->current_func, I_RETURN, opr_none(), opr_none(), opr_none());
+  }
+
+  sym_t *spec_func = find_speculative_function(parser, fun_name);
+  if (spec_func != NULL) {
+    if (!validate_speculative_match(parser, spec_func, types, arg_count)) {
+      set_parser_return_code(parser, UNDEFINED_ERR);
+      return false;
+    }
+    remove_speculative_function(parser, fun_name);
+  }
 
   if (ir_program_add_func(parser->program, parser->current_func)) {
     set_parser_return_code(parser, INTERNAL_ERR);
@@ -763,7 +777,8 @@ bool parse_id_command_rest(Parser_t *parser, Data_buff_t *data_buff,
     if (sym_get_arg_count(sym_table, key) < 0 ||
         sym_get_arg_count(sym_table, key) == UINT_MAX) {
 
-      find_or_create_speculative_function(parser, sym_table, parser->current_token.data.string.data);
+      find_or_create_speculative_function(
+          parser, sym_table, parser->current_token.data.string.data);
     }
 
     sym_type_t return_type;
@@ -773,7 +788,8 @@ bool parse_id_command_rest(Parser_t *parser, Data_buff_t *data_buff,
       return false;
     }
 
-    return true;
+    return handle_implicit_return(parser, data_buff, input_stream, return_type,
+                                  result);
   }
   return false;
 }
@@ -1292,6 +1308,8 @@ bool parse_current_command(Parser_t *parser, Data_buff_t *data_buff,
                                  // returns something other than unit
           return false;
         }
+        parser->has_returned = true;
+
         ir_emit(parser->current_func, I_RETURN, opr_none(), opr_none(),
                 opr_none());
         return true;
@@ -1312,13 +1330,14 @@ bool parse_current_command(Parser_t *parser, Data_buff_t *data_buff,
                               input_stream)) {
           return false;
         }
-
         if (type != parser->current_return_type) {
           set_parser_return_code(parser, TYPE_ERR);
           return false;
         }
 
+        parser->has_returned = true;
         ir_emit(parser->current_func, I_RETURN, opr_none(), result, opr_none());
+        return true;
       }
       return true;
     }
@@ -1344,6 +1363,16 @@ bool parse_current_command(Parser_t *parser, Data_buff_t *data_buff,
         return true;
       }
     }
+  }
+  if (is_token_expression_compatible(parser)) {
+    sym_type_t type;
+    Operand result;
+    if (!parse_expression(parser, data_buff, sym_table, &type, &result,
+                          input_stream)) {
+      return false;
+    }
+    return handle_implicit_return(parser, data_buff, input_stream, type,
+                                  result);
   }
   return false;
 }
@@ -1381,14 +1410,16 @@ bool parse_block(Parser_t *parser, Data_buff_t *data_buff,
   return true;
 }
 
-bool validate_speculative_match(Parser_t *parser, sym_t *spec_func, sym_type_t *real_types, unsigned int real_count) {
+bool validate_speculative_match(Parser_t *parser, sym_t *spec_func,
+                                sym_type_t *real_types,
+                                unsigned int real_count) {
   if (spec_func->arg_count != real_count) {
     set_parser_return_code(parser, FUN_ARG_ERR);
     return false;
   }
 
   for (unsigned int i = 0; i < real_count; i++) {
-    if (spec_func->arg_type[i] != ANY && real_types[i] != ANY && 
+    if (spec_func->arg_type[i] != ANY && real_types[i] != ANY &&
         spec_func->arg_type[i] != real_types[i]) {
       set_parser_return_code(parser, FUN_ARG_ERR);
       return false;
@@ -1404,12 +1435,12 @@ void remove_speculative_function(Parser_t *parser, const char *identifier) {
   for (int i = 0; i < list->size; i++) {
     sym_t *tmp = linked_list_get_data(list);
     if (tmp && tmp->identifier && strcmp(tmp->identifier, identifier) == 0) {
-      
+
       free(tmp->identifier);
       free(tmp->arg_type);
       free(tmp);
 
-      linked_list_delete_active(list,0);
+      linked_list_delete_active(list, 0);
       break;
     }
     linked_list_next(list);
@@ -1419,7 +1450,7 @@ void remove_speculative_function(Parser_t *parser, const char *identifier) {
 sym_t *find_speculative_function(Parser_t *parser, const char *identifier) {
   linked_list_t *list = &parser->sp_functions;
   linked_list_set_head_active(list);
-  
+
   for (int i = 0; i < list->size; i++) {
     sym_t *tmp = linked_list_get_data(list);
     if (tmp && tmp->identifier && strcmp(tmp->identifier, identifier) == 0) {
@@ -1428,5 +1459,34 @@ sym_t *find_speculative_function(Parser_t *parser, const char *identifier) {
     linked_list_next(list);
   }
 
-  return NULL; 
+  return NULL;
+}
+
+bool handle_implicit_return(Parser_t *parser, Data_buff_t *data_buff,
+                            FILE *input_stream, sym_type_t expr_type,
+                            Operand result) {
+  if (!parse_optional_semicolon(parser, data_buff, input_stream)) {
+    return false;
+  }
+
+  Scope_t *scope = stack_peek(&parser->scope_stack);
+  // last symbol in function
+  bool is_last_in_func =
+      (parser->scope_stack.top == 2) &&
+      (parser->current_token.type == EOF_TOKEN ||
+       (parser->current_token.first_on_line &&
+        (!scope->is_indented ||
+         parser->current_token.indentation < scope->indentation)));
+
+  if (is_last_in_func && !parser->has_returned) {
+    if (parser->current_return_type != UNIT) {
+      if (expr_type != parser->current_return_type) {
+        set_parser_return_code(parser, TYPE_ERR);
+        return false;
+      }
+      ir_emit(parser->current_func, I_RETURN, opr_none(), result, opr_none());
+      parser->has_returned = true;
+    }
+  }
+  return true;
 }
