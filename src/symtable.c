@@ -30,12 +30,16 @@ sym_table_t *sym_table_init(unsigned int size) {
 unsigned int hash_fun(sym_table_t *tab, const char *identifier) {
   if (tab == NULL || tab->table_size == 0)
     return 0;
+/* 
+ * DJB2 hash algorithm 
+ * Zdroj: http://www.cse.yorku.ca/~oz/hash.html (Daniel J. Bernstein)
+ */
   unsigned long hash = 5381;
   int c;
 
   while ((c = *identifier++))
     hash = ((hash << 5) + hash) + c; /* hash * 33 + c */
-
+//str was renamed as identifier for clarity
   return (unsigned int)(hash % tab->table_size);
 }
 
